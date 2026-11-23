@@ -254,9 +254,6 @@ project:
   base-path: /path/to/your/projects
 ```
 
-> ⚠️ **安全提示**：请勿将 `application.yml` 提交到 Git。使用 `application.example.yml` 作为模板。
-> `deepseek.chat.model.reasoning` / `cheap` 不配时会自动回退到 `main`；若沿用旧的单模型配置，写 `deepseek.model-name` 即可，会被当作主力档。
-
 ### 3. 启动应用
 
 ```bash

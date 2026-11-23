@@ -65,6 +65,11 @@
         </dependency>
         <dependency>
             <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-open-ai</artifactId>
+            <version>${langchain4j.version}</version> <!-- 用你项目里已有的版本，或跟其他 langchain4j 依赖保持一致 -->
+        </dependency>
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-chroma</artifactId>
             <version>${langchain4j.beta.version}</version>
         </dependency>

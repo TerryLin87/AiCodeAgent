@@ -18,15 +18,14 @@ import io.milvus.client.MilvusServiceClient;
 import io.milvus.grpc.GetCollectionStatisticsResponse;
 import io.milvus.param.R;
 import io.milvus.param.collection.GetCollectionStatisticsParam;
+import io.milvus.v2.service.vector.response.SearchResp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -77,7 +76,8 @@ public class CodeRetrievalService {
 
     /** Milvus 单次 topK 上限，超过会被钳位 */
     @Value("${agent.milvus.max-top-k:1024}")
-    private int maxTopK = 1024;
+    private int maxTopK;
+    private static final int HARD_MAX_TOPK = 1024; // 加这一行，Milvus社区版硬上限
 
     /** 运行时探测到的向量维度，-1 表示尚未探测 */
     private volatile int dimension = -1;
@@ -302,17 +302,43 @@ public class CodeRetrievalService {
      * @return 所有代码片段列表
      */
     public List<RetrievedCode> getAllSegments(String projectName, int limit) {
-        log.info("查询全部片段: project={}, limit={}", projectName, limit);
+        List<RetrievedCode> allCodes = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int batchSize = HARD_MAX_TOPK; // 1024
+        int safetyLimit = 1_000_000; // 防止无限循环的安全上限
 
         try {
-            Filter filter = null;
-            if (projectName != null && !projectName.isEmpty()) {
-                filter = MetadataFilterBuilder.metadataKey("projectName").isEqualTo(projectName);
+            while (allCodes.size() < safetyLimit) {
+                // 直接调用你已有的方法：null=不过滤、每次拉1024条
+                List<RetrievedCode> batch = searchWithNeutralVector(null, batchSize, "getAllSegments");
+                if (batch == null || batch.isEmpty()) {
+                    break;
+                }
+
+                int added = 0;
+                for (RetrievedCode code : batch) {
+                    // 用文件路径+类名+方法名+内容前80位做唯一键去重，不需要id字段
+                    String uniqueKey = code.getFilePath() + "|" + code.getClassName() + "|" + code.getMethodName() + "|" +
+                            (code.getContent() != null && code.getContent().length() > 80 ? code.getContent().substring(0, 80) : code.getContent());
+                    if (!seen.contains(uniqueKey)) {
+                        seen.add(uniqueKey);
+                        allCodes.add(code);
+                        added++;
+                    }
+                }
+
+                // 返回不足1024条/没有新数据，说明已经拉完了
+                if (added == 0 || batch.size() < batchSize) {
+                    break;
+                }
+                log.debug("分页拉取代码片段中，已拉取 {} 条", allCodes.size());
             }
-            return searchWithNeutralVector(filter, limit, "all");
+
+            log.info("全量代码片段拉取完成，共 {} 条", allCodes.size());
+            return allCodes;
         } catch (Exception e) {
-            log.error("查询全部片段失败", e);
-            return List.of();
+            log.error("拉取全量代码片段失败，已拉取 {} 条", allCodes.size(), e);
+            return allCodes;
         }
     }
 
@@ -448,7 +474,7 @@ public class CodeRetrievalService {
         float[] neutralVector = new float[dim];
         Arrays.fill(neutralVector, 1.0f);
 
-        int effectiveLimit = Math.max(1, Math.min(limit, maxTopK));
+        int effectiveLimit = Math.min(limit, Math.min(maxTopK, HARD_MAX_TOPK));
         if (effectiveLimit != limit) {
             log.warn("limit {} 超出 Milvus 上限，已钳位为 {} (tag={})", limit, effectiveLimit, tag);
         }

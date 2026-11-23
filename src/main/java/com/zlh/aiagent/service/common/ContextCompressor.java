@@ -7,6 +7,7 @@ import com.zlh.aiagent.model.DeepSeekModel;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -26,7 +27,20 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 上下文压缩器：按成本分层，逐级降级止损。
+ * 上下文压缩器：按成本从低到高逐级降级，压到阈值内即停。
+ *
+ * <p>执行顺序（成本递增）：</p>
+ * <ol>
+ *   <li>Level 0 工具输出清理：把保护窗口外的长工具输出替换为占位符（零成本，体积大头）。</li>
+ *   <li>实体抢救：从历史里抽取类名/方法名固化进系统提示，避免剪枝后丢失（不减体积，不参与达标判定）。</li>
+ *   <li>Level 1 剪枝：丢弃最旧消息，保留最近若干条，并把最近用户原话固化进系统提示。</li>
+ *   <li>Level 2 合并：把连续同角色的短消息拼接为一条。</li>
+ *   <li>Level 3 摘要：调用大模型把旧消息压成结构化交接摘要。</li>
+ *   <li>Level 4 硬截断：只保留系统提示 + 最近若干条，超长单条截断，最多迭代三轮直至进入阈值。</li>
+ * </ol>
+ *
+ * <p>所有级别都不破坏“带 tool_calls 的 AiMessage + 紧随其后的工具结果消息”这一配对关系，
+ * 避免下游 DeepSeek 接口因出现孤立 tool 消息而报 400。</p>
  */
 @Slf4j
 @Component
@@ -61,8 +75,39 @@ public class ContextCompressor {
     @Value("${agent.context.enable-summary:true}")
     private boolean enableSummary = true;
 
+    /** 模型真实上下文窗口（token）。>0 时改用窗口占比触发，不再用固定 maxTokens。建议按实际模型窗口配置。 */
+    @Getter
+    @Setter
+    @Value("${agent.context.max-window-tokens:0}")
+    private int maxWindowTokens = 0;
+
+    /** 触发压缩的窗口占比。仅在 max-window-tokens > 0 时生效。 */
+    @Getter
+    @Setter
+    @Value("${agent.context.trigger-ratio:0.8}")
+    private double triggerRatio = 0.8;
+
+    /** 工具输出清理后保留的字符数，超出部分替换为占位符。 */
+    @Getter
+    @Setter
+    @Value("${agent.context.tool-output-keep-chars:200}")
+    private int toolOutputKeepChars = 200;
+
+    /** 最近多少条消息内的工具输出不动（保护正在进行中的工具结果）。 */
+    @Getter
+    @Setter
+    @Value("${agent.context.tool-output-protect-recent:6}")
+    private int toolOutputProtectRecent = 6;
+
     private static final int SHORT_THRESHOLD = 100;
     private static final int MAX_MESSAGE_CHARS = 2000;
+    private static final int MIN_MESSAGE_CHARS = 200;
+
+    /** 系统提示中会复用的固定区块标记，避免多轮压缩后重复堆叠。 */
+    private static final String MARK_HISTORY = "【历史用户原话（已压缩出窗口，供指代回查）】";
+    private static final String MARK_ENTITY = "【关键实体】";
+    private static final String MARK_SUMMARY = "【对话摘要】";
+    private static final String[] BLOCK_MARKS = {MARK_HISTORY, MARK_ENTITY, MARK_SUMMARY};
 
     // ==================== 核心入口 ====================
 
@@ -77,12 +122,23 @@ public class ContextCompressor {
             log.info("会话 {} 消息数量 {} > {}, 需要压缩", sessionId, messages.size(), maxMessages);
             return true;
         }
+        long tokenBudget = resolveTokenBudget();
         int estimatedTokens = estimateTokens(messages);
-        if (estimatedTokens > maxTokens) {
-            log.info("会话 {} 估算 Token {} > {}, 需要压缩", sessionId, estimatedTokens, maxTokens);
+        if (estimatedTokens > tokenBudget) {
+            log.info("会话 {} 估算 Token {} > {}, 需要压缩", sessionId, estimatedTokens, tokenBudget);
             return true;
         }
         return false;
+    }
+
+    /**
+     * 解析本轮 token 预算：优先用“模型窗口 × 触发占比”，未配置窗口时退回到固定 maxTokens。
+     */
+    private long resolveTokenBudget() {
+        if (maxWindowTokens > 0 && triggerRatio > 0) {
+            return Math.max(1L, Math.round(maxWindowTokens * triggerRatio));
+        }
+        return maxTokens;
     }
 
     /**
@@ -98,43 +154,30 @@ public class ContextCompressor {
         try {
             List<ChatMessage> result = messages;
 
-            // ===== Level 1 =====
+            // ===== Level 0：清理过期工具输出（零成本，体积大头）=====
+            result = level0CleanToolOutputs(result);
+            if (done(sessionId, result, "Level 0 工具输出清理", startTime)) return result;
+
+            // ===== 实体抢救：剪枝前先把关键实体固化进系统提示（不减体积，不参与达标判定）=====
+            result = salvageKeyEntities(result);
+
+            // ===== Level 1：剪枝 =====
             result = level1PruneOldMessages(sessionId, result);
-            log.debug("Level 1 压缩后消息数: {}", result.size());
-            if (!needsCompression(sessionId, result)) {
-                log.info("压缩完成 (Level 1)，耗时: {}ms", System.currentTimeMillis() - startTime);
-                return result;
-            }
+            if (done(sessionId, result, "Level 1 剪枝", startTime)) return result;
 
-            // ===== Level 2 =====
+            // ===== Level 2：合并短消息 =====
             result = level2MergeShortMessages(result);
-            log.debug("Level 2 压缩后消息数: {}", result.size());
-            if (!needsCompression(sessionId, result)) {
-                log.info("压缩完成 (Level 2)，耗时: {}ms", System.currentTimeMillis() - startTime);
-                return result;
-            }
+            if (done(sessionId, result, "Level 2 合并", startTime)) return result;
 
-            // ===== Level 3 =====
+            // ===== Level 3：结构化摘要 =====
             if (enableSummary && result.size() > keepRecent * 2) {
                 result = level3Summarize(result);
-                log.debug("Level 3 压缩后消息数: {}", result.size());
-                if (!needsCompression(sessionId, result)) {
-                    log.info("压缩完成 (Level 3)，耗时: {}ms", System.currentTimeMillis() - startTime);
-                    return result;
-                }
+                if (done(sessionId, result, "Level 3 摘要", startTime)) return result;
             }
 
-            // ===== Level 4 =====
-            result = level4ExtractKeyInfo(result);
-            log.debug("Level 4 压缩后消息数: {}", result.size());
-            if (!needsCompression(sessionId, result)) {
-                log.info("压缩完成 (Level 4)，耗时: {}ms", System.currentTimeMillis() - startTime);
-                return result;
-            }
-
-            // ===== Level 5 =====
-            result = level5Truncate(result);
-            log.info("压缩完成 (Level 5)，最终消息数: {}, 耗时: {}ms",
+            // ===== Level 4：硬截断（收尾，迭代至进入阈值或到上限）=====
+            result = level4Truncate(sessionId, result);
+            log.info("压缩完成 (Level 4 硬截断)，最终消息数: {}, 耗时: {}ms",
                     result.size(), System.currentTimeMillis() - startTime);
             return result;
 
@@ -142,6 +185,85 @@ public class ContextCompressor {
             log.error("上下文压缩失败，降级处理", e);
             return fallbackCompress(messages);
         }
+    }
+
+    /**
+     * 每级结束后的达标判定：回到阈值内即认为压缩完成。
+     */
+    private boolean done(String sessionId, List<ChatMessage> messages, String level, long startTime) {
+        if (!needsCompression(sessionId, messages)) {
+            log.info("压缩完成 ({})，消息数: {}, 耗时: {}ms",
+                    level, messages.size(), System.currentTimeMillis() - startTime);
+            return true;
+        }
+        log.debug("{} 压缩后消息数: {}", level, messages.size());
+        return false;
+    }
+
+    // ==================== Level 0 ====================
+
+    /**
+     * Level 0: 把保护窗口外的长工具输出替换为占位符。
+     *
+     * <p>只替换消息文本，保留 id 与 toolName，从而维持 tool 消息与前面 AiMessage(tool_calls) 的配对，
+     * 不破坏下游接口对消息序列的合法性校验。</p>
+     */
+    private List<ChatMessage> level0CleanToolOutputs(List<ChatMessage> messages) {
+        if (messages == null || messages.isEmpty()) return messages;
+
+        int protectFrom = Math.max(0, messages.size() - toolOutputProtectRecent);
+        List<ChatMessage> result = new ArrayList<>(messages.size());
+        int cleaned = 0;
+
+        for (int i = 0; i < messages.size(); i++) {
+            ChatMessage msg = messages.get(i);
+            if (i < protectFrom && msg instanceof ToolExecutionResultMessage tool && tool.hasSingleText()) {
+                String text = tool.text();
+                if (text != null && text.length() > toolOutputKeepChars) {
+                    String replaced = text.substring(0, toolOutputKeepChars)
+                            + "\n...[工具输出已清理，原文 " + text.length() + " 字符]";
+                    result.add(ToolExecutionResultMessage.from(tool.id(), tool.toolName(), replaced));
+                    cleaned++;
+                    continue;
+                }
+            }
+            result.add(msg);
+        }
+
+        if (cleaned > 0) {
+            log.info("Level 0 清理过期工具输出 {} 条", cleaned);
+        }
+        return result;
+    }
+
+    // ==================== 实体抢救（原 Level 4，前移到剪枝之前） ====================
+
+    /**
+     * 从历史中抽取类名/方法名固化进系统提示。该步骤不减体积，只做“剪枝前的信息抢救”。
+     */
+    private List<ChatMessage> salvageKeyEntities(List<ChatMessage> messages) {
+        if (messages == null || messages.isEmpty()) return messages;
+
+        Set<String> entities = new HashSet<>();
+        for (ChatMessage msg : messages) {
+            String content = getMessageContent(msg);
+            if (content == null) continue;
+            entities.addAll(extractClassNames(content));
+            entities.addAll(extractMethodNames(content));
+        }
+        if (entities.isEmpty()) return messages;
+
+        List<ChatMessage> result = new ArrayList<>(messages);
+        String block = MARK_ENTITY + String.join(", ", entities);
+        int sysIdx = indexOfSystemMessage(result);
+        if (sysIdx >= 0) {
+            String oldContent = getMessageContent(result.get(sysIdx));
+            result.set(sysIdx, SystemMessage.from(upsertBlock(oldContent, MARK_ENTITY, block)));
+        } else {
+            result.add(0, SystemMessage.from(block));
+        }
+        log.debug("实体抢救：固化 {} 个关键实体", entities.size());
+        return result;
     }
 
     // ==================== Level 1 ====================
@@ -161,7 +283,8 @@ public class ContextCompressor {
             result.add(messages.get(systemIdx));
         }
 
-        int start = Math.max(0, messages.size() - keepRecent);
+        // 窗口起点对齐：避免窗口以孤立的工具结果消息开头
+        int start = alignWindowStart(messages, Math.max(0, messages.size() - keepRecent));
 
         // 收集被丢弃的消息
         for (int i = 0; i < start; i++) {
@@ -186,15 +309,14 @@ public class ContextCompressor {
         if (!droppedUserTexts.isEmpty()) {
             int fromIdx = Math.max(0, droppedUserTexts.size() - 3);
             List<String> recentUserTexts = droppedUserTexts.subList(fromIdx, droppedUserTexts.size());
-            String fixedPrompt = "\n\n【历史用户原话（已压缩出窗口，供指代回查）】\n- "
-                    + String.join("\n- ", recentUserTexts);
+            String fixedPrompt = MARK_HISTORY + "\n- " + String.join("\n- ", recentUserTexts);
 
-            // 拼接到第一条 SystemMessage 中
-            if (systemIdx >= 0) {
+            // 拼接到第一条 SystemMessage 中（同名区块原地替换，避免多轮累积）
+            if (systemIdx >= 0 && !result.isEmpty()) {
                 String oldSys = getMessageContent(result.get(0));
-                result.set(0, SystemMessage.from(oldSys + fixedPrompt));
+                result.set(0, SystemMessage.from(upsertBlock(oldSys, MARK_HISTORY, fixedPrompt)));
             } else {
-                result.add(0, SystemMessage.from(fixedPrompt.trim()));
+                result.add(0, SystemMessage.from(fixedPrompt));
             }
             log.debug("已固化 {} 条历史用户原话到系统提示中", recentUserTexts.size());
         }
@@ -206,13 +328,15 @@ public class ContextCompressor {
             result.add(msg);
         }
 
-        // 结果太少时，补充一些旧用户消息
+        // 结果太少时，补充一些旧用户消息；插到系统提示之后、最近消息之前，保持时间顺序
         if (result.size() < keepRecent + 1 && messages.size() > keepRecent + 1) {
-            int from = systemIdx == 0 ? 1 : 0;
-            for (int i = from; i < messages.size() - keepRecent && result.size() < maxMessages; i++) {
+            int insertPos = (!result.isEmpty() && result.get(0) instanceof SystemMessage) ? 1 : 0;
+            for (int i = 0; i < messages.size() - keepRecent && result.size() < maxMessages; i++) {
+                if (i == systemIdx) continue;
                 ChatMessage msg = messages.get(i);
                 if (msg instanceof UserMessage && !result.contains(msg)) {
-                    result.add(msg);
+                    result.add(insertPos, msg);
+                    insertPos++;
                 }
             }
         }
@@ -231,6 +355,8 @@ public class ContextCompressor {
         for (ChatMessage msg : messages) {
             String content = getMessageContent(msg);
             boolean mergeable = !(msg instanceof SystemMessage)
+                    && !(msg instanceof ToolExecutionResultMessage)
+                    && !(msg instanceof AiMessage aiMsg && aiMsg.hasToolExecutionRequests())
                     && content != null
                     && content.length() < SHORT_THRESHOLD;
 
@@ -274,64 +400,75 @@ public class ContextCompressor {
         log.debug("摘要长度: {} 字符", summary.length());
 
         List<ChatMessage> result = new ArrayList<>();
-        String combinedSystem = (systemPrompt == null ? "" : systemPrompt) + "\n\n【对话摘要】\n" + summary;
+        String combinedSystem = upsertBlock(systemPrompt, MARK_SUMMARY, MARK_SUMMARY + "\n" + summary);
         result.add(SystemMessage.from(combinedSystem.trim()));
         result.addAll(recent);
         return result;
     }
 
-    private List<ChatMessage> level4ExtractKeyInfo(List<ChatMessage> messages) {
-        if (messages.isEmpty()) return messages;
+    /**
+     * Level 4: 硬截断兜底。保留系统提示 + 最近若干条、超长单条截断；
+     * 若一轮之后仍超出阈值，则收紧字符上限与保留条数继续截，最多三轮。
+     */
+    private List<ChatMessage> level4Truncate(String sessionId, List<ChatMessage> messages) {
+        int charLimit = MAX_MESSAGE_CHARS;
+        int keep = keepRecent;
+        List<ChatMessage> result = hardTruncate(messages, charLimit, keep);
 
-        List<ChatMessage> result = new ArrayList<>(messages);
-        Set<String> extractedEntities = new HashSet<>();
-
-        for (ChatMessage msg : messages) {
-            String content = getMessageContent(msg);
-            if (content == null) continue;
-            extractedEntities.addAll(extractClassNames(content));
-            extractedEntities.addAll(extractMethodNames(content));
+        int round = 1;
+        while (needsCompression(sessionId, result) && round < 3 && keep > 2) {
+            charLimit = Math.max(MIN_MESSAGE_CHARS, charLimit / 2);
+            keep = Math.max(2, keep - 1);
+            result = hardTruncate(result, charLimit, keep);
+            round++;
         }
 
-        if (!extractedEntities.isEmpty()) {
-            String entitySummary = "【关键实体】" + String.join(", ", extractedEntities);
-            if (result.get(0) instanceof SystemMessage) {
-                String oldContent = getMessageContent(result.get(0));
-                result.set(0, SystemMessage.from((oldContent == null ? "" : oldContent) + "\n\n" + entitySummary));
-            } else {
-                result.add(0, SystemMessage.from(entitySummary));
-            }
+        if (needsCompression(sessionId, result)) {
+            log.warn("会话 {} 硬截断 {} 轮后仍超出阈值，当前消息数: {}", sessionId, round, result.size());
         }
         return result;
     }
 
-    private List<ChatMessage> level5Truncate(List<ChatMessage> messages) {
+    private List<ChatMessage> hardTruncate(List<ChatMessage> messages, int charLimit, int keep) {
         List<ChatMessage> result = new ArrayList<>();
 
         int systemIdx = indexOfSystemMessage(messages);
-        if (systemIdx >= 0) result.add(messages.get(systemIdx));
+        if (systemIdx >= 0) result.add(truncateMessage(messages.get(systemIdx), charLimit));
 
-        int start = Math.max(0, messages.size() - keepRecent);
+        int start = alignWindowStart(messages, Math.max(0, messages.size() - keep));
         for (int i = start; i < messages.size(); i++) {
             ChatMessage msg = messages.get(i);
             if (msg instanceof SystemMessage) continue;
-            result.add(msg);
+            result.add(truncateMessage(msg, charLimit));
         }
+        return result;
+    }
 
-        List<ChatMessage> truncated = new ArrayList<>(result.size());
-        for (ChatMessage msg : result) {
-            String content = getMessageContent(msg);
-            if (content != null && content.length() > MAX_MESSAGE_CHARS) {
-                String cut = content.substring(0, MAX_MESSAGE_CHARS) + "\n... (内容已截断)";
-                if (msg instanceof SystemMessage) truncated.add(SystemMessage.from(cut));
-                else if (msg instanceof UserMessage) truncated.add(UserMessage.from(cut));
-                else if (msg instanceof AiMessage) truncated.add(AiMessage.from(cut));
-                else truncated.add(msg);
-            } else {
-                truncated.add(msg);
+    /**
+     * 单条消息超长截断；工具消息保留 id/toolName，带 tool_calls 的 AiMessage 原样保留以维持配对。
+     */
+    private ChatMessage truncateMessage(ChatMessage msg, int charLimit) {
+        if (msg instanceof ToolExecutionResultMessage tool) {
+            if (!tool.hasSingleText()) return msg;
+            String text = tool.text();
+            if (text != null && text.length() > charLimit) {
+                return ToolExecutionResultMessage.from(tool.id(), tool.toolName(),
+                        text.substring(0, charLimit) + "\n...[内容已截断]");
             }
+            return msg;
         }
-        return truncated;
+        if (msg instanceof AiMessage aiMsg && aiMsg.hasToolExecutionRequests()) {
+            // 截掉正文会连同 tool_calls 一起丢失，导致后续工具结果成为孤立消息，故原样保留
+            return msg;
+        }
+        String content = getMessageContent(msg);
+        if (content != null && content.length() > charLimit) {
+            String cut = content.substring(0, charLimit) + "\n... (内容已截断)";
+            if (msg instanceof SystemMessage) return SystemMessage.from(cut);
+            if (msg instanceof UserMessage) return UserMessage.from(cut);
+            if (msg instanceof AiMessage) return AiMessage.from(cut);
+        }
+        return msg;
     }
 
     // ==================== 辅助方法 ====================
@@ -356,7 +493,7 @@ public class ContextCompressor {
 
             String summary = generateSummary(toSummarize);
             String recentText = formatMessagesAsText(recent);
-            return "【对话摘要】\n" + summary + "\n\n【最近对话】\n" + recentText;
+            return MARK_SUMMARY + "\n" + summary + "\n\n【最近对话】\n" + recentText;
         } catch (Exception e) {
             log.error("生成摘要失败", e);
             return formatMessagesAsText(messages);
@@ -368,10 +505,9 @@ public class ContextCompressor {
         StringBuilder sb = new StringBuilder();
         for (ChatMessage msg : messages) {
             if (msg instanceof SystemMessage) continue;
-            String role = msg instanceof UserMessage ? "用户" : msg instanceof AiMessage ? "助手" : "系统";
             String content = getMessageContent(msg);
             if (content != null && !content.isEmpty()) {
-                sb.append("[").append(role).append("] ").append(content).append("\n");
+                sb.append("[").append(roleName(msg)).append("] ").append(content).append("\n");
             }
         }
         return sb.toString();
@@ -419,7 +555,18 @@ public class ContextCompressor {
         if (message instanceof SystemMessage) return ((SystemMessage) message).text();
         if (message instanceof UserMessage) return ((UserMessage) message).singleText();
         if (message instanceof AiMessage) return ((AiMessage) message).text();
+        if (message instanceof ToolExecutionResultMessage) {
+            ToolExecutionResultMessage tool = (ToolExecutionResultMessage) message;
+            return tool.hasSingleText() ? tool.text() : null;
+        }
         return null;
+    }
+
+    private String roleName(ChatMessage msg) {
+        if (msg instanceof UserMessage) return "用户";
+        if (msg instanceof AiMessage) return "助手";
+        if (msg instanceof ToolExecutionResultMessage) return "工具";
+        return "系统";
     }
 
     private int indexOfSystemMessage(List<ChatMessage> messages) {
@@ -429,21 +576,55 @@ public class ContextCompressor {
         return -1;
     }
 
+    /**
+     * 把窗口起点从孤立的工具结果消息向前回退，保证不出现“以 tool 消息开头”的非法序列。
+     */
+    private int alignWindowStart(List<ChatMessage> messages, int start) {
+        while (start > 0 && messages.get(start) instanceof ToolExecutionResultMessage) {
+            start--;
+        }
+        return start;
+    }
+
+    /**
+     * 在系统提示中写入/替换某个固定区块（同名区块原地更新，避免多轮压缩后重复堆叠）。
+     */
+    private String upsertBlock(String text, String mark, String block) {
+        if (text == null) text = "";
+        int start = text.indexOf(mark);
+        if (start < 0) {
+            return text.isBlank() ? block : text.stripTrailing() + "\n\n" + block;
+        }
+        int end = text.length();
+        for (String other : BLOCK_MARKS) {
+            if (other.equals(mark)) continue;
+            int p = text.indexOf(other, start + mark.length());
+            if (p >= 0 && p < end) end = p;
+        }
+        String head = text.substring(0, start);
+        String tail = text.substring(end);
+        return (head + block + "\n\n" + tail).stripTrailing();
+    }
+
     private String generateSummary(List<ChatMessage> messages) {
         String content = messages.stream()
-                .map(msg -> {
-                    String role = msg instanceof UserMessage ? "用户" : msg instanceof AiMessage ? "助手" : "系统";
-                    return role + ": " + getMessageContent(msg);
-                })
+                .map(msg -> roleName(msg) + ": " + getMessageContent(msg))
                 .collect(Collectors.joining("\n"));
 
         String template = (domainConfig != null && domainConfig.getSummaryPromptTemplate() != null
                 && !domainConfig.getSummaryPromptTemplate().isBlank())
                 ? domainConfig.getSummaryPromptTemplate()
                 : """
-              请将以下对话浓缩为一份简洁的摘要，保留关键信息：
+              请把下面的对话压缩成一份结构化交接摘要，用于后续任务接手；不要逐句复述，不要丢失关键数字、报错原文与文件路径。
+              严格按以下四段输出，某段没有内容就写“无”：
+              【任务目标】用户最终要完成什么
+              【已完成的决策】已确定的方案、结论及其理由
+              【未解决的问题】遗留的 bug、报错、阻塞点
+              【下一步】待办事项与当前进度
+
               对话内容：
               {content}
+
               摘要：
               """;
 
@@ -485,7 +666,7 @@ public class ContextCompressor {
         int systemIdx = indexOfSystemMessage(messages);
         if (systemIdx >= 0) result.add(messages.get(systemIdx));
 
-        int start = Math.max(0, messages.size() - keepRecent);
+        int start = alignWindowStart(messages, Math.max(0, messages.size() - keepRecent));
         for (int i = start; i < messages.size(); i++) {
             ChatMessage msg = messages.get(i);
             if (msg instanceof SystemMessage) continue;

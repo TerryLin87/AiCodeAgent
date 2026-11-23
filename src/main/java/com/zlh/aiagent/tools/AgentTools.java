@@ -396,4 +396,14 @@ public class AgentTools {
     public void clearTrace(String sessionId) {
         toolCallTrace.clear(sessionId);
     }
+
+    /**
+     * 供其他领域工具（如 LawTools）登记引用：
+     * 把检索结果写入本会话引用缓存，并返回 {@code [ref:id1,id2]} 标记，
+     * 调用方应追加到工具返回文本末尾。
+     */
+    public String registerCitations(java.util.List<? extends RetrievalResult> results) {
+        return buildRefTag(results);
+    }
+
 }

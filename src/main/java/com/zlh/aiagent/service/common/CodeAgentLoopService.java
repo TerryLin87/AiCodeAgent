@@ -79,7 +79,11 @@ public class CodeAgentLoopService {
     /** requestId -> sessionId（反向索引，/cancel by requestId 用） */
     private final Map<String, String> requestToSession = new ConcurrentHashMap<>();
 
-    private static final int MEMORY_WINDOW = 50;
+    /**
+     * 会话记忆窗口大小，统一对齐 {@link AgentSession#DEFAULT_MAX_MESSAGES}，
+     * 避免代码里多处写死不同数值导致压缩阈值与 memory 上限错位。
+     */
+    private static final int MEMORY_WINDOW = AgentSession.DEFAULT_MAX_MESSAGES;
     private static final int MAX_CACHED_MEMORIES = 1000;
 
     //endregion
@@ -350,11 +354,18 @@ public class CodeAgentLoopService {
 
             checkCancelled(cancelToken);
 
-            // 7. 持久化记忆
-            sessionManager.addUserMessage(sessionId, userMessage);
-            sessionManager.addAssistantMessage(sessionId, response);
+            // 7. 持久化长期记忆
+            // 本轮对话消息（user + 最终 AiMessage，含工具调用过程）已由 AiServices 经 chatMemoryProvider
+            // 自动写入同一个 ChatMemory（见 init() 第 177-180 行），此处不得再手动 add，
+            // 否则每轮都会重复写一份（实测 3 轮多出 6 条重复消息）。
             longTermMemoryService.storeMemory(sessionId, "user", userMessage);
             longTermMemoryService.storeMemory(sessionId, "assistant", response);
+
+            // 8. 同步路径显式落库
+            // Redis 模式下 getOrCreateSession 返回的是反序列化副本，assistant.chat 写入 chatMemory
+            // 后不会自动写回 Redis；必须显式 replaceSessionMemory 触发 snapshot + put，
+            // 否则下一轮从 Redis 读回时本轮消息会丢失。内存模式下此操作是同对象替换，无副作用。
+            sessionManager.replaceSessionMemory(sessionId, session.getMessages());
 
             log.info("Agent 完成, 耗时: {}ms, 响应长度: {} 字符",
                     System.currentTimeMillis() - startTime, response.length());
