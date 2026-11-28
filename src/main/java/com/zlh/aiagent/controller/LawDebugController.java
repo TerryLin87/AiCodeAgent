@@ -66,7 +66,7 @@ public class LawDebugController {
     @Value("${zlh.milvus.uri:https://in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn}")
     private String milvusUri;
 
-    @Value("${zlh.milvus.token:2805bab2b02c169973a5b539c2065c90fc108d39737cc049c02172c2bf18398b5197d4708ebf99e84a94080f5c4a6c272b0708d5}")
+    @Value("${zlh.milvus.token}")
     private String milvusToken;
 
     @Value("${zlh.milvus.collection:law_case_kb}")
