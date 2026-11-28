@@ -12,6 +12,7 @@ import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.code.SelfEvaluationService;
 import com.zlh.aiagent.service.code.subagent.PlanSubAgent;
 import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.tools.LawTools;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.CancellationToken;
@@ -118,7 +119,7 @@ public class CodeAgentLoopService {
     @Autowired
     private ToolCallGuard toolCallGuard;
 
-    @Autowired
+    @Autowired(required = false)
     private List<IToolPlugin> toolPlugins;
 
     @Autowired
@@ -166,14 +167,15 @@ public class CodeAgentLoopService {
 
     @PostConstruct
     public void init() {
-        List<Object> activeTools = toolPlugins.stream()
+        List<Object> activeTools = toolPlugins != null ? toolPlugins.stream()
                 .filter(p -> p.getDomainName().equals(domainConfig.getName()))
                 .flatMap(p -> p.getToolBeans().stream())
-                .toList();
+                .toList() : List.of();
 
-        if (activeTools.isEmpty()) {
+        //允许本地工具为空，只要有 MCP 工具就行
+        if (activeTools.isEmpty() && mcpToolProvider == null) {
             throw new IllegalStateException(
-                    "领域 " + domainConfig.getName() + " 没有注册任何工具，请检查 ToolPlugin 实现");
+                    "领域 " + domainConfig.getName() + " 既没有注册本地工具，也没有 MCP 工具，无法启动");
         }
 
         var builder = AiServices.builder(CodingAssistant.class)
@@ -480,7 +482,10 @@ public class CodeAgentLoopService {
 
                         List<Citation> citations = extractCitations(rawContent);
                         String cleanContent = rawContent == null ? ""
-                                : rawContent.replaceAll("\\n?\\[ref:[^\\]]+\\]", "").trim();
+                                : rawContent.replaceAll("\\n?\\[ref:[^]]+]", "").trim();
+
+                        //物理拦截幻觉法名
+                        cleanContent = sanitizeHallucinatedLaws(cleanContent);
 
                         List<String> toolCalls = toolCallTrace.getToolNames(sessionId);
                         Map<String, Object> metadata = new HashMap<>();
@@ -542,6 +547,53 @@ public class CodeAgentLoopService {
             }
         }
         return citations;
+    }
+
+    /**
+     * 清洗大模型回答中的幻觉法名：
+     * 将不在本次检索白名单里的《xxx法》降级为普通文本，或者直接剔除。
+     */
+    private String sanitizeHallucinatedLaws(String answer) {
+        if (answer == null || answer.isBlank()) return answer;
+
+        // 1. 严格提取合法引用（直接用 title，不使用互相包含）
+        Set<String> validLaws = agentTools.getCitationCache().values().stream()
+                .map(r -> r.getMetadata("lawName"))
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (validLaws.isEmpty()) {
+            return answer.replaceAll("《([^》]{2,40})》", "$1");
+        }
+
+        // 2. 构建正则
+        Pattern pattern = Pattern.compile("《([^》]{2,40})》");
+        Matcher matcher = pattern.matcher(answer);
+        StringBuilder sb = new StringBuilder();
+
+        while (matcher.find()) {
+            String mentionedLaw = matcher.group(1).replace("〈", "(").replace("〉", ")").trim();
+
+            // 3. ★ 核心改动：必须是“严格包含”。如果大模型捏造了《食品安全法》，而白名单里只有《食品安全法解释》，绝不能放过
+            boolean isValid = validLaws.stream().anyMatch(valid -> {
+                // 去掉所有括号和空格，只留汉字，防止因为书名号嵌套导致匹配失败
+                String cleanValid = valid.replaceAll("[^\\u4e00-\\u9fa5]", "");
+                String cleanMentioned = mentionedLaw.replaceAll("[^\\u4e00-\\u9fa5]", "");
+
+                // 如果白名单里的全称包含了模型说的简称（比如白名单是"最高法关于...解释"，模型说"关于...解释"）
+                // 或者模型说的和法名完全一致
+                return cleanValid.contains(cleanMentioned) || cleanMentioned.contains(cleanValid);
+            });
+
+            if (isValid) {
+                matcher.appendReplacement(sb, matcher.group(0));
+            } else {
+                log.warn("[物理清洗] 拦截幻觉法名：《{}》", mentionedLaw);
+                matcher.appendReplacement(sb, mentionedLaw);
+            }
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     //endregion

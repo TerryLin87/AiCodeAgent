@@ -1,0 +1,26 @@
+package com.zlh.aiagent.data.entity.law;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Data
+@Entity
+@Table(name = "contract_info")
+public class ContractInfo {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String filePath;       // 文件路径或文件名
+    private String partyA;         // 甲方
+    private String partyB;         // 乙方
+    private BigDecimal contractAmount; // 合同金额
+    private String penaltyRate;    // 违约金比例
+    private String jurisdiction;   // 管辖约定
+    private String effectiveDate;  // 生效日期
+
+    private LocalDateTime reviewTime; // 审查时间
+}

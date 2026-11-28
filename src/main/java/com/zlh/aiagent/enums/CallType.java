@@ -10,7 +10,7 @@ public enum CallType {
     ROUTING(3, 512),
     SUMMARY(10, 1024),
     EVALUATION(15, 2048),
-    MAIN_CHAT(60, 8192),
+    MAIN_CHAT(60, 16384),
     TOOL_CALL(30, 4096),
     PLAN(45, 4096);
 

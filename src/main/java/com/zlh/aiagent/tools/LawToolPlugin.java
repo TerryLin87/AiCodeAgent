@@ -7,12 +7,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-@Component
+//@Component
 @ConditionalOnProperty(name = "agent.domain.name", havingValue = "law")
 public class LawToolPlugin implements IToolPlugin {
 
-    @Autowired
-    private LawTools lawTools;
+//    @Autowired
+//    private LawTools lawTools;
 
     @Override
     public String getDomainName() {
@@ -21,6 +21,7 @@ public class LawToolPlugin implements IToolPlugin {
 
     @Override
     public List<Object> getToolBeans() {
-        return List.of(lawTools);
+        return List.of();
+//        return List.of(lawTools);
     }
 }

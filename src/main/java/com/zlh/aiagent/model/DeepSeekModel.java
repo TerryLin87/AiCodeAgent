@@ -488,6 +488,13 @@ public class DeepSeekModel implements ChatModel {
         }
         root.put("max_tokens", callType.getMaxTokens());
 
+        double temperature = 0.3; // 默认值
+        if (callType == CallType.EVALUATION || callType == CallType.PLAN) {
+            temperature = 0.1; // 极低温度，保证客观严谨
+        }
+
+        root.put("temperature", temperature);
+
         boolean cheap = callType == CallType.ROUTING || callType == CallType.SUMMARY;
         if (enableThinking && !cheap) {
             JSONObject thinking = new JSONObject();

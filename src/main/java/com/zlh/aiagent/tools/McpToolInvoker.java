@@ -82,8 +82,8 @@ public class McpToolInvoker implements IMcpToolInvoker {
                 String body = response.body() != null ? response.body().string() : "";
 
                 if (!response.isSuccessful()) {
-                    log.warn("MCP {} HTTP {} ({}ms)", toolName, response.code(), cost);
-                    return "MCP " + toolName + " 失败: HTTP " + response.code();
+                    log.error("MCP {} 失败, HTTP {}, 详情: {}", toolName, response.code(), body);
+                    return "MCP " + toolName + " 失败: HTTP " + response.code() + ", 详情: " + body;
                 }
 
                 log.info("MCP {} 调用成功 ({}ms, {} 字符)", toolName, cost, body.length());

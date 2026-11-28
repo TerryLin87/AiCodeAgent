@@ -6,9 +6,9 @@ import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
-import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
-import dev.langchain4j.store.embedding.milvus.MilvusEmbeddingStore;
+import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
+import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -49,7 +49,7 @@ public class LongTermMemoryService {
 
     @Autowired
     @Qualifier("chatMemoryStore")
-    private MilvusEmbeddingStore embeddingStore;
+    private MilvusV2EmbeddingStore embeddingStore;
 
     @Autowired
     private EmbeddingModel embeddingModel;
@@ -91,8 +91,9 @@ public class LongTermMemoryService {
                 // 1) 先做去重检查：同会话 + 同角色 下，是否已有高度相似的条目
                 Embedding emb = embeddingModel.embed(content).content();
 
-                EmbeddingSearchRequest dedupReq = EmbeddingSearchRequest.builder()
+                MilvusV2EmbeddingSearchRequest dedupReq = MilvusV2EmbeddingSearchRequest.milvusBuilder()
                         .queryEmbedding(emb)
+                        .query(content)
                         .maxResults(DEDUPE_TOP_K)
                         .minScore(dedupeThreshold)
                         .build();
@@ -153,8 +154,9 @@ public class LongTermMemoryService {
             try {
                 Embedding queryEmbedding = embeddingModel.embed(query).content();
 
-                EmbeddingSearchRequest searchRequest = EmbeddingSearchRequest.builder()
+                MilvusV2EmbeddingSearchRequest searchRequest = MilvusV2EmbeddingSearchRequest.milvusBuilder()
                         .queryEmbedding(queryEmbedding)
+                        .query(query)
                         .maxResults(maxResults)
                         .minScore(0.65)
                         .build();

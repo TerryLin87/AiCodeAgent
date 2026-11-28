@@ -13,6 +13,7 @@ import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.filter.Filter;
 import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
+import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.milvus.client.MilvusServiceClient;
 import io.milvus.grpc.GetCollectionStatisticsResponse;
@@ -49,7 +50,7 @@ public class CodeRetrievalService {
 
     @Autowired
     @Qualifier("milvusEmbeddingStore")
-    private EmbeddingStore<TextSegment> embeddingStore;
+    private MilvusV2EmbeddingStore embeddingStore;
 
     @Autowired
     private EmbeddingModel embeddingModel;
