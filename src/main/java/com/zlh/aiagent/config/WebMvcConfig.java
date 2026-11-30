@@ -1,6 +1,8 @@
 package com.zlh.aiagent.config;
 
 import com.zlh.aiagent.controller.interceptor.DebugLocalOnlyInterceptor;
+import com.zlh.aiagent.controller.interceptor.JwtInterceptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -8,15 +10,18 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    private final DebugLocalOnlyInterceptor debugLocalOnlyInterceptor;
+    @Autowired
+    private DebugLocalOnlyInterceptor debugLocalOnlyInterceptor;
 
-    public WebMvcConfig(DebugLocalOnlyInterceptor debugLocalOnlyInterceptor) {
-        this.debugLocalOnlyInterceptor = debugLocalOnlyInterceptor;
-    }
+    @Autowired
+    private JwtInterceptor jwtInterceptor;
+
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(debugLocalOnlyInterceptor)
-                .addPathPatterns("/debug/**");
+        registry.addInterceptor(debugLocalOnlyInterceptor).addPathPatterns("/debug/**");
+        registry.addInterceptor(jwtInterceptor)
+                .addPathPatterns("/api/**")
+                .excludePathPatterns("/api/auth/**");
     }
 }

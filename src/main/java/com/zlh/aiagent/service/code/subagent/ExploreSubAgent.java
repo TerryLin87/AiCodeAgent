@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Component
 //只有当配置文件里面配置的环境是code时才会加载该子agent
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
 public class ExploreSubAgent implements ISubAgent {
 
     @Autowired

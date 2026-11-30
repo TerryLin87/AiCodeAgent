@@ -3,16 +3,18 @@ package com.zlh.aiagent.service.common;
 import com.zlh.aiagent.config.DomainConfig;
 import com.zlh.aiagent.data.common.*;
 import com.zlh.aiagent.data.common.http.AgentResponse;
+import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 import com.zlh.aiagent.enums.AgentStatus;
 import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.IAgentStreamCallback;
+import com.zlh.aiagent.instances.IIntentHandler;
 import com.zlh.aiagent.instances.IStreamChatCallback;
 import com.zlh.aiagent.instances.IToolPlugin;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.code.SelfEvaluationService;
 import com.zlh.aiagent.service.code.subagent.PlanSubAgent;
+import com.zlh.aiagent.service.law.ContractReviewAgentService;
 import com.zlh.aiagent.tools.AgentTools;
-import com.zlh.aiagent.tools.LawTools;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.CancellationToken;
@@ -87,6 +89,9 @@ public class CodeAgentLoopService {
     private static final int MEMORY_WINDOW = AgentSession.DEFAULT_MAX_MESSAGES;
     private static final int MAX_CACHED_MEMORIES = 1000;
 
+    @Autowired
+    private ContractReviewAgentService contractReviewAgentService;
+
     //endregion
 
     //region 【B】依赖注入
@@ -139,6 +144,9 @@ public class CodeAgentLoopService {
 
     @Autowired
     private ToolCallTrace toolCallTrace;
+
+    @Autowired(required = false)
+    private List<IIntentHandler> intentHandlers;
 
     //endregion
 
@@ -273,75 +281,19 @@ public class CodeAgentLoopService {
         log.info("Agent 开始执行: session={}, message={}", sessionId, userMessage);
         long startTime = System.currentTimeMillis();
 
-        toolCallGuard.reset(sessionId);
-        ToolCallGuard.setCurrentSession(sessionId);
-        toolCallTrace.clear(sessionId);
+        resetToolsForSession(sessionId);
 
         try {
-            checkCancelled(cancelToken);
-
-            AgentSession session = sessionManager.getOrCreateSession(sessionId);
-            log.info("会话状态: 消息数={}", session.getMessages().size());
-
-            // 1. 上下文压缩检查
-            ChatMemory memory = memoryOf(sessionId);
-            if (contextCompressor.needsCompression(sessionId, memory.messages())) {
-                checkCancelled(cancelToken);
-                log.info("触发上下文压缩，压缩前消息数: {}", memory.messages().size());
-                List<ChatMessage> compressed = contextCompressor.compress(sessionId, memory.messages());
-                sessionManager.replaceSessionMemory(sessionId, compressed);
-                log.info("上下文压缩完成，压缩后消息数: {}", compressed.size());
+            ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, null);
+            if (prep.subAgentResult != null) {
+                return prep.subAgentResult;
             }
+            AgentSession session = prep.session;
+            String finalUserMessage = prep.finalUserMessage;
 
             checkCancelled(cancelToken);
 
-            // 2. 状态追踪与指代消解
-            userStateTracker.recordState(sessionId, userMessage);
-            String resolvedRef = userStateTracker.resolveReference(sessionId, userMessage);
-            String finalUserMessage = userMessage;
-            if (resolvedRef != null) {
-                finalUserMessage = userMessage + "\n\n[系统提示：用户提到的指代实际是指：'" + resolvedRef + "']";
-                log.info("指代消解成功: {} -> {}", userMessage, resolvedRef);
-            }
-
-            checkCancelled(cancelToken);
-
-            // 3. 复杂任务规划 (Plan)
-            if (planSubAgent != null && isComplex(userMessage)) {
-                checkCancelled(cancelToken);
-                long planStart = System.currentTimeMillis();
-                try {
-                    // PlanSubAgent 内部最终也走 deepSeekModel.doChat；由于它注入的是同一个
-                    // DeepSeekModel Bean，我们在此线程把 cancelToken 透不过去（它是独立调用）。
-                    // 为了真正取消规划，需要把 token 传进 plan()；下面走可取消版本。
-                    AiMessage plan = planSubAgent.plan(userMessage, cancelToken);
-                    String planText = plan != null ? plan.text() : null;
-                    if (planText != null && !planText.isBlank()) {
-                        pendingPlanContext.put(sessionId, planText);
-                        log.info("复杂任务已生成执行计划，耗时 {}ms，计划长度 {}",
-                                System.currentTimeMillis() - planStart, planText.length());
-                        List<WorkingMemory.StepRecord> steps = toStepRecords(plan);
-                        if (!steps.isEmpty()) {
-                            workingMemoryService.initSteps(sessionId, userMessage, steps);
-                        }
-                    }
-                } catch (CancellationToken.CancelledException ce) {
-                    throw ce;
-                } catch (Exception e) {
-                    log.warn("生成执行计划失败，按普通任务处理: {}", e.getMessage());
-                }
-            }
-
-            checkCancelled(cancelToken);
-
-            // 4. 长期记忆检索 (RAG)
-            List<MemoryDocument> relevantMemories =
-                    longTermMemoryService.retrieveRelevantMemories(userMessage, 3);
-            pendingMemoryContext.put(sessionId, formatMemoryContext(relevantMemories));
-
-            checkCancelled(cancelToken);
-
-            // 5. 正式调用模型 (带工具执行)
+            // 正式调用模型 (带工具执行)
             //    assistant.chat 走 AiServices 内部链，不会直接走我们的 doChat(token) 重载——
             //    因此同步路径的取消是"轮询式"的：规划前、压缩前、反思前等节点检查。
             //    如果需要细粒度中断同步工具循环，必须改走流式工具循环（C-3 下一阶段）。
@@ -351,19 +303,19 @@ public class CodeAgentLoopService {
 
             syncWorkingMemoryWithTrace(sessionId);
 
-            // 6. 反思与自动修正
+            // 反思与自动修正
             response = applyReflexion(sessionId, userMessage, response, cancelToken);
 
             checkCancelled(cancelToken);
 
-            // 7. 持久化长期记忆
+            // 持久化长期记忆
             // 本轮对话消息（user + 最终 AiMessage，含工具调用过程）已由 AiServices 经 chatMemoryProvider
             // 自动写入同一个 ChatMemory（见 init() 第 177-180 行），此处不得再手动 add，
             // 否则每轮都会重复写一份（实测 3 轮多出 6 条重复消息）。
             longTermMemoryService.storeMemory(sessionId, "user", userMessage);
             longTermMemoryService.storeMemory(sessionId, "assistant", response);
 
-            // 8. 同步路径显式落库
+            // 同步路径显式落库
             // Redis 模式下 getOrCreateSession 返回的是反序列化副本，assistant.chat 写入 chatMemory
             // 后不会自动写回 Redis；必须显式 replaceSessionMemory 触发 snapshot + put，
             // 否则下一轮从 Redis 读回时本轮消息会丢失。内存模式下此操作是同对象替换，无副作用。
@@ -377,13 +329,10 @@ public class CodeAgentLoopService {
             log.info("会话 {} 执行被取消，不持久化本轮结果", sessionId);
             throw ce;
         } catch (Exception e) {
-            if (e instanceof CancellationToken.CancelledException) throw e;
             log.error("Agent 执行异常", e);
             return "Agent 执行失败: " + e.getMessage() + "\n\n建议: " + getRecoverySuggestion(e);
         } finally {
-            pendingMemoryContext.remove(sessionId);
-            pendingPlanContext.remove(sessionId);
-            ToolCallGuard.clearCurrentSession();
+            cleanupPendingContext(sessionId);
         }
     }
 
@@ -673,9 +622,7 @@ public class CodeAgentLoopService {
                                  CancellationToken cancelToken) {
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
-        toolCallGuard.reset(sessionId);
-        ToolCallGuard.setCurrentSession(sessionId);
-        toolCallTrace.clear(sessionId);
+        resetToolsForSession(sessionId);
         agentTools.clearCitationCache();
 
         final AtomicReference<Throwable> errorRef = new AtomicReference<>();
@@ -684,69 +631,27 @@ public class CodeAgentLoopService {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
 
         try {
-            checkCancelled(cancelToken);
-
-            AgentSession session = sessionManager.getOrCreateSession(sessionId);
-            log.info("会话状态: 消息数={}", session.getMessages().size());
-
-            // 1. 上下文压缩
-            ChatMemory memory = memoryOf(sessionId);
-            if (contextCompressor.needsCompression(sessionId, memory.messages())) {
-                checkCancelled(cancelToken);
-                log.info("触发上下文压缩，压缩前消息数: {}", memory.messages().size());
-                callback.onEvent("event", "开始上下文压缩");
-                List<ChatMessage> compressed = contextCompressor.compress(sessionId, memory.messages());
-                sessionManager.replaceSessionMemory(sessionId, compressed);
-                log.info("上下文压缩完成，压缩后消息数: {}", compressed.size());
-            }
-
-            checkCancelled(cancelToken);
-
-            // 2. 指代消解
-            userStateTracker.recordState(sessionId, userMessage);
-            String resolvedRef = userStateTracker.resolveReference(sessionId, userMessage);
-            String finalUserMessage = userMessage;
-            if (resolvedRef != null) {
-                finalUserMessage = userMessage + "\n\n[系统提示：用户提到的指代实际是指：'" + resolvedRef + "']";
-                callback.onEvent("event", "已做指代消解");
-                log.info("指代消解成功: {} -> {}", userMessage, resolvedRef);
-            }
-
-            checkCancelled(cancelToken);
-
-            // 3. 复杂任务规划
-            if (planSubAgent != null && isComplex(userMessage)) {
-                checkCancelled(cancelToken);
-                callback.onEvent("plan", "开始生成执行计划");
-                try {
-                    AiMessage plan = planSubAgent.plan(userMessage, cancelToken);
-                    String planText = plan != null ? plan.text() : null;
-                    if (planText != null && !planText.isBlank()) {
-                        pendingPlanContext.put(sessionId, planText);
-                        log.info("复杂任务已生成执行计划");
-                        List<WorkingMemory.StepRecord> steps = toStepRecords(plan);
-                        if (!steps.isEmpty()) {
-                            workingMemoryService.initSteps(sessionId, userMessage, steps);
-                        }
-                        callback.onEvent("plan", "生成计划完成，步骤数:" + steps.size());
+            ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, callback);
+            // 命中子Agent逐token输出，保持流式体验
+            if (prep.subAgentResult != null) {
+                String subContent = prep.subAgentResult;
+                for (char c : subContent.toCharArray()) {
+                    checkCancelled(cancelToken);
+                    callback.onToken(String.valueOf(c));
+                    try { Thread.sleep(10); } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new CancellationToken.CancelledException("请求已取消");
                     }
-                } catch (CancellationToken.CancelledException ce) {
-                    throw ce;
-                } catch (Exception e) {
-                    log.warn("生成执行计划失败，按普通任务处理: {}", e.getMessage());
                 }
+                callback.onDone();
+                return;
             }
+            AgentSession session = prep.session;
+            String finalUserMessage = prep.finalUserMessage;
 
             checkCancelled(cancelToken);
 
-            // 4. 长期记忆检索
-            List<MemoryDocument> relevantMemories =
-                    longTermMemoryService.retrieveRelevantMemories(userMessage, 3);
-            pendingMemoryContext.put(sessionId, formatMemoryContext(relevantMemories));
-
-            checkCancelled(cancelToken);
-
-            // 5. 构造 ChatRequest + 流式调用
+            // 构造 ChatRequest + 流式调用
             ChatRequest chatRequest = buildChatRequest(session, finalUserMessage);
 
             StringBuilder tokenBuf = new StringBuilder();
@@ -767,7 +672,7 @@ public class CodeAgentLoopService {
             };
             deepSeekModel.streamChat(chatRequest, CallType.MAIN_CHAT, modelCb, cancelToken);
 
-            // 6. 返回后统一判断
+            // 返回后统一判断
             if (errorRef.get() instanceof CancellationToken.CancelledException) {
                 cancelled.set(true);
                 return;
@@ -800,9 +705,7 @@ public class CodeAgentLoopService {
             errorRef.compareAndSet(null, t);
             log.error("流式执行异常, sessionId={}", sessionId, t);
         } finally {
-            pendingMemoryContext.remove(sessionId);
-            pendingPlanContext.remove(sessionId);
-            ToolCallGuard.clearCurrentSession();
+            cleanupPendingContext(sessionId);
         }
 
         if (cancelled.get()) {
@@ -1021,6 +924,132 @@ public class CodeAgentLoopService {
             log.warn("复杂度判断失败，按简单任务处理: {}", e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 重置会话工具状态（同步/流式共用）
+     */
+    private void resetToolsForSession(String sessionId) {
+        toolCallGuard.reset(sessionId);
+        ToolCallGuard.setCurrentSession(sessionId);
+        toolCallTrace.clear(sessionId);
+    }
+
+    /**
+     * 清理会话pending上下文（同步/流式共用）
+     */
+    private void cleanupPendingContext(String sessionId) {
+        pendingMemoryContext.remove(sessionId);
+        pendingPlanContext.remove(sessionId);
+        ToolCallGuard.clearCurrentSession();
+    }
+
+    /**
+     * 前置准备返回结果（内部类即可，泛型全）
+     */
+    private static class ExecutionPrepResult {
+        AgentSession session;
+        String finalUserMessage;
+        String subAgentResult; // 非空表示命中子Agent直接返回
+    }
+
+    /**
+     * 执行前置准备（同步/流式共用）。
+     *
+     * <p>通用层：不感知具体业务。所有业务意图由 {@link IIntentHandler} 处理，
+     * 这里只负责“遍历 Handler，谁先命中谁处理；都没命中走 MCP 主链路”。</p>
+     */
+    private ExecutionPrepResult prepareExecution(String sessionId, String userMessage,
+                                                 CancellationToken cancelToken,
+                                                 IAgentStreamCallback streamCallback) throws Exception {
+        ExecutionPrepResult result = new ExecutionPrepResult();
+        checkCancelled(cancelToken);
+
+        // 1. 获取会话
+        AgentSession session = sessionManager.getOrCreateSession(sessionId);
+        result.session = session;
+
+        // 2. 上下文压缩
+        ChatMemory memory = memoryOf(sessionId);
+        if (contextCompressor.needsCompression(sessionId, memory.messages())) {
+            checkCancelled(cancelToken);
+            if (streamCallback != null) streamCallback.onEvent("event", "开始上下文压缩");
+            List<ChatMessage> compressed = contextCompressor.compress(sessionId, memory.messages());
+            sessionManager.replaceSessionMemory(sessionId, compressed);
+        }
+
+        checkCancelled(cancelToken);
+
+        // 3. 指代消解
+        userStateTracker.recordState(sessionId, userMessage);
+        String resolvedRef = userStateTracker.resolveReference(sessionId, userMessage);
+        String finalUserMessage = userMessage;
+        if (resolvedRef != null) {
+            finalUserMessage = userMessage + "\n\n[系统提示：用户提到的指代实际是指：'" + resolvedRef + "']";
+            if (streamCallback != null) streamCallback.onEvent("event", "已做指代消解");
+        }
+        result.finalUserMessage = finalUserMessage;
+
+        checkCancelled(cancelToken);
+
+        // 4. 复杂任务计划
+        if (planSubAgent != null && isComplex(userMessage)) {
+            checkCancelled(cancelToken);
+            if (streamCallback != null) streamCallback.onEvent("plan", "开始生成执行计划");
+            long planStart = System.currentTimeMillis();
+            try {
+                AiMessage plan = planSubAgent.plan(userMessage, cancelToken);
+                String planText = plan != null ? plan.text() : null;
+                if (planText != null && !planText.isBlank()) {
+                    pendingPlanContext.put(sessionId, planText);
+                    List<WorkingMemory.StepRecord> steps = toStepRecords(plan);
+                    if (!steps.isEmpty()) {
+                        workingMemoryService.initSteps(sessionId, userMessage, steps);
+                        if (streamCallback != null) streamCallback.onEvent("plan", "生成计划完成，步骤数:" + steps.size());
+                    }
+                }
+            } catch (CancellationToken.CancelledException ce) {
+                throw ce;
+            } catch (Exception e) {
+                log.warn("生成执行计划失败，按普通任务处理: {}", e.getMessage());
+            }
+        }
+
+        checkCancelled(cancelToken);
+
+        // 5. 长期记忆检索
+        List<MemoryDocument> relevantMemories = longTermMemoryService.retrieveRelevantMemories(userMessage, 3);
+        pendingMemoryContext.put(sessionId, formatMemoryContext(relevantMemories));
+
+        checkCancelled(cancelToken);
+
+        // 6. 意图 Handler 遍历（通用层，不感知具体业务）
+        if (intentHandlers != null && !intentHandlers.isEmpty()) {
+            Map<String, Object> handlerContext = new HashMap<>();
+            handlerContext.put("cancelToken", cancelToken);
+
+            for (IIntentHandler handler : intentHandlers) {
+                if (handler.matches(finalUserMessage)) {
+                    log.info("意图命中: handler={}", handler.getName());
+                    CommonIntentResult handlerResult = handler.handle(sessionId, finalUserMessage, handlerContext);
+                    if (handlerResult.isHandled()) {
+                        String content = handlerResult.getContent();
+                        // 写记忆（短期 + 长期）
+                        session.getChatMemory().add(UserMessage.from(userMessage));
+                        session.getChatMemory().add(AiMessage.from(content));
+                        longTermMemoryService.storeMemory(sessionId, "user", userMessage);
+                        longTermMemoryService.storeMemory(sessionId, "assistant", content);
+                        sessionManager.replaceSessionMemory(sessionId, session.getMessages());
+                        result.subAgentResult = content;
+                        return result;
+                    }
+                    log.info("意图命中但未处理，交给下一个 Handler: handler={}", handler.getName());
+                }
+            }
+            log.info("无意图 Handler 命中，走 MCP 主链路");
+        }
+
+        return result;
     }
 
     public AgentStatus getStatus() { return AgentStatus.IDLE; }

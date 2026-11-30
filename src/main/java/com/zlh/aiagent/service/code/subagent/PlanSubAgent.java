@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
  * <p>新增工具时无需改本类——只要工具方法带 {@code @Tool} 注解，就能被自动收集。
  */
 @Component
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
 public class PlanSubAgent implements ISubAgent {
 
     private static final Logger log = LoggerFactory.getLogger(PlanSubAgent.class);

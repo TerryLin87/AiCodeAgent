@@ -56,7 +56,7 @@ import java.util.stream.Stream;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
 public class JavaCodeParser implements IDocumentParser {
 
     //region 【A】解析器与依赖配置

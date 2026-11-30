@@ -70,6 +70,12 @@ public class DomainConfig {
     private List<String> planKeywords = List.of(
             "规划", "方案", "拆解", "分步", "怎么实现", "如何实现", "重构", "步骤");
 
+    /**
+     * MCP路由强信号关键词：命中这些词直接走MCP主链路，不进任何子Agent
+     */
+    private List<String> mcpRoutingKeywords;
+
+
 
     // ================================================================
     // 评估维度（原有内部类，扩展权重字段）

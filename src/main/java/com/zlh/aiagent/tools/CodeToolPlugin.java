@@ -14,7 +14,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
 public class CodeToolPlugin implements IToolPlugin {
 
     @Autowired

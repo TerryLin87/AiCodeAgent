@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 @Slf4j
-@Component
+//@Component
 @ConditionalOnProperty(name = "agent.domain.name", havingValue = "law")
 public class LawTools {
 
@@ -32,13 +32,13 @@ public class LawTools {
      */
     public static final ThreadLocal<Set<String>> VALID_LAWS = ThreadLocal.withInitial(java.util.HashSet::new);
 
-    @Autowired
+//    @Autowired
     private LawRetrievalService lawRetrievalService;
 
     /**
      * 复用通用引用缓存与 [ref:...] 标记。
      */
-    @Autowired
+//    @Autowired
     private AgentTools agentTools;
 
     @Tool("查询相关法律法规。当需要审查合同条款是否合法、或需要引用法律依据时使用。"

@@ -1,4 +1,4 @@
-package com.zlh.aiagent.controller;
+package com.zlh.aiagent.controller.law;
 
 import com.zlh.aiagent.data.common.Citation;
 import com.zlh.aiagent.data.common.http.AgentResponse;
@@ -19,7 +19,7 @@ import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -63,20 +63,25 @@ public class LawDebugController {
      */
     private static final double SINGLE_ROUTE_MAX_SCORE = 0.509;
 
-    @Value("${zlh.milvus.uri:https://in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn}")
-    private String milvusUri;
-
-    @Value("${zlh.milvus.token}")
-    private String milvusToken;
-
-    @Value("${zlh.milvus.collection:law_case_kb}")
-    private String collectionName;
-
-    @Value("${zlh.milvus.dimension:1024}")
-    private int dimension;
-
     @Autowired
     private EmbeddingModel embeddingModel;
+
+    /**
+     * 纯向量 store（VECTOR 模式），与生产链路 {@code lawCaseEmbeddingStore} 同源：
+     * 同一集合（law_case_kb）、同一凭证，仅 searchMode 不同。
+     * 统一由 {@link com.zlh.aiagent.config.ChromaDbConfig} 装配，控制器不再自建 store、不再持有 token。
+     */
+    @Autowired
+    @Qualifier("lawCaseVectorStore")
+    private MilvusV2EmbeddingStore vectorStore;
+
+    /**
+     * 混合 store（HYBRID 模式），即 {@code LawRetrievalService} 线上检索实际使用的那一个，
+     * 保证调试结论与生产一致。
+     */
+    @Autowired
+    @Qualifier("lawCaseEmbeddingStore")
+    private MilvusV2EmbeddingStore hybridStore;
 
     @Autowired
     private LawRetrievalService lawRetrievalService;
@@ -96,59 +101,35 @@ public class LawDebugController {
     @Autowired
     private PlaybookExtractorService playbookExtractorService;
 
-    // 两个 store 按需构建；SearchMode 只有 VECTOR / HYBRID
-    private volatile MilvusV2EmbeddingStore vectorStore;
-    private volatile MilvusV2EmbeddingStore hybridStore;
-
-    private MilvusV2EmbeddingStore vectorStore() {
-        if (vectorStore == null) {
-            synchronized (this) {
-                if (vectorStore == null) {
-                    vectorStore = MilvusV2EmbeddingStore.builder()
-                            .uri(milvusUri)
-                            .token(milvusToken)
-                            .collectionName(collectionName)
-                            .dimension(dimension)
-                            .searchMode(MilvusV2EmbeddingStore.SearchMode.VECTOR)
-                            .build();
-                }
-            }
-        }
-        return vectorStore;
-    }
-
-    private MilvusV2EmbeddingStore hybridStore() {
-        if (hybridStore == null) {
-            synchronized (this) {
-                if (hybridStore == null) {
-                    hybridStore = MilvusV2EmbeddingStore.builder()
-                            .uri(milvusUri)
-                            .token(milvusToken)
-                            .collectionName(collectionName)
-                            .dimension(dimension)
-                            .searchMode(MilvusV2EmbeddingStore.SearchMode.HYBRID)
-                            .sparseMode(MilvusV2EmbeddingStore.MilvusSparseMode.BM25)
-                            .build();
-                }
-            }
-        }
-        return hybridStore;
-    }
-
     @GetMapping("/bm25-compare")
     public Map<String, Object> compare(@RequestParam String query,
                                        @RequestParam(defaultValue = "5") int topK) {
-        log.info("[BM25对比] query={}, topK={}, collection={}", query, topK, collectionName);
-
-        Embedding queryEmb = embeddingModel.embed(query).content();
+        log.info("[BM25对比] query={}, topK={}", query, topK);
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("query", query);
-        resp.put("collection", collectionName);
-        resp.put("dimension", dimension);
+        resp.put("vectorStore", "lawCaseVectorStore(VECTOR)");
+        resp.put("hybridStore", "lawCaseEmbeddingStore(HYBRID)");
 
-        SearchOutcome vectorOutcome = run(() -> searchVector(queryEmb, topK));
-        SearchOutcome hybridOutcome = run(() -> searchHybrid(query, queryEmb, topK));
+        // embedding 也纳入容错：embedding 服务不可用时不应该直接 500，
+        // 而应由三路结果与 verdict 给出「稠密路不可用」的诊断结论。
+        Embedding queryEmb = null;
+        String embedError = null;
+        try {
+            queryEmb = embeddingModel.embed(query).content();
+        } catch (Exception e) {
+            embedError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            log.warn("[BM25对比] embedding 失败", e);
+        }
+        if (embedError != null) {
+            resp.put("embeddingError", embedError);
+        }
+
+        final Embedding emb = queryEmb;
+        SearchOutcome vectorOutcome = (emb == null)
+                ? SearchOutcome.failed("embedding 不可用，稠密路未执行")
+                : run(() -> searchVector(emb, topK));
+        SearchOutcome hybridOutcome = run(() -> searchHybrid(query, emb, topK));
         SearchOutcome textOnlyOutcome = run(() -> searchTextOnly(query, topK));
 
         List<Map<String, Object>> vectorResults = vectorOutcome.results;
@@ -190,18 +171,21 @@ public class LawDebugController {
                 .maxResults(topK)
                 .minScore(0.0)
                 .build();
-        return toMaps(vectorStore().search(req));
+        return toMaps(vectorStore.search(req));
     }
 
-    /** HYBRID 模式：稠密 + BM25 稀疏，RRF 融合 */
+    /** HYBRID 模式：稠密 + BM25 稀疏，RRF 融合；稠密向量不可用时退化为纯文本路 */
     private List<Map<String, Object>> searchHybrid(String query, Embedding queryEmb, int topK) {
+        if (queryEmb == null) {
+            return searchTextOnly(query, topK);
+        }
         MilvusV2EmbeddingSearchRequest req = MilvusV2EmbeddingSearchRequest.milvusBuilder()
                 .queryEmbedding(queryEmb)   // 稠密路
                 .query(query)               // BM25 路
                 .maxResults(topK)
                 .minScore(0.0)
                 .build();
-        return toMaps(hybridStore().search(req));
+        return toMaps(hybridStore.search(req));
     }
 
     /**
@@ -214,7 +198,7 @@ public class LawDebugController {
                 .maxResults(topK)
                 .minScore(0.0)
                 .build();
-        return toMaps(hybridStore().search(req));
+        return toMaps(hybridStore.search(req));
     }
 
     // ==================== 结果转换与判定 ====================
@@ -270,12 +254,18 @@ public class LawDebugController {
                 + "），BM25 已进入融合排序";
     }
 
+    /**
+     * 判断两路结果是否「逐条完全一致」。
+     *
+     * <p>必须同时要求条数相同：旧实现只比较较短一路的前缀，当稠密路返回 3 条、
+     * 混合路返回 5 条且前 3 条相同时会被误判为「顺序一致」，从而把
+     * 「稀疏路未供数」的错误结论报给使用者。</p>
+     */
     private boolean sameSequence(List<Map<String, Object>> a, List<Map<String, Object>> b) {
-        if (a.isEmpty() || b.isEmpty()) {
+        if (a.isEmpty() || b.isEmpty() || a.size() != b.size()) {
             return false;
         }
-        int n = Math.min(a.size(), b.size());
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < a.size(); i++) {
             if (!Objects.equals(keyOf(a, i), keyOf(b, i))) {
                 return false;
             }
@@ -315,6 +305,14 @@ public class LawDebugController {
     private static class SearchOutcome {
         private List<Map<String, Object>> results = Collections.emptyList();
         private String error;
+
+        /** 构造一个「未执行 / 不可用」的失败结果，供 embedding 缺失等前置失败使用 */
+        private static SearchOutcome failed(String message) {
+            SearchOutcome outcome = new SearchOutcome();
+            outcome.results = Collections.emptyList();
+            outcome.error = message;
+            return outcome;
+        }
     }
 
 
@@ -444,20 +442,10 @@ public class LawDebugController {
             String rawAns = resp.getContent() == null ? "" : resp.getContent();
             List<Citation> citations = resp.getCitations() == null ? new ArrayList<>() : resp.getCitations();
 
-            String ans = sanitizeHallucinatedLaws(rawAns, citations);
-
-            // 1. 期望法条命中
-            boolean titleHit = matchesAnyTitle(ans, citations, mustTitles);
-            if (titleHit) answerHit++;
-            else problems.add("【法条未命中】Q=" + query + " | 期望=" + Arrays.toString(mustTitles) + " | 答案片段=" + brief(ans));
-
-            // 2. 答案要点命中
-            boolean keywordOk = keywordHit(ans, keywords);
-            if (keywordOk) keywordHit++;
-            else problems.add("【要点未命中】Q=" + query + " | 期望关键词=" + Arrays.toString(keywords) + " | 答案片段=" + brief(ans));
-
-            // 3. 抗幻觉
-            List<String> mentioned = extractMentionedLaws(ans);
+            // 1. 抗幻觉：必须在 sanitizeHallucinatedLaws 之前做。
+            //    清洗会把「引用里没有」的法名的《》去掉，而 extractMentionedLaws 只认书名号，
+            //    若先清洗，幻觉法名将再也统计不到 —— 指标恒为 100%、【疑似幻觉】永不触发。
+            List<String> mentioned = extractMentionedLaws(rawAns);
             for (String name : mentioned) {
                 lawMentionTotal++;
                 if (checkLawInCitations(name, citations)) {
@@ -466,6 +454,17 @@ public class LawDebugController {
                     problems.add("【疑似幻觉】Q=" + query + " | AI提及了《" + name + "》但在引用中找不到");
                 }
             }
+
+            // 2. 清洗后再做「期望法条命中」「要点命中」
+            String ans = sanitizeHallucinatedLaws(rawAns, citations);
+
+            boolean titleHit = matchesAnyTitle(ans, citations, mustTitles);
+            if (titleHit) answerHit++;
+            else problems.add("【法条未命中】Q=" + query + " | 期望=" + Arrays.toString(mustTitles) + " | 答案片段=" + brief(ans));
+
+            boolean keywordOk = keywordHit(ans, keywords);
+            if (keywordOk) keywordHit++;
+            else problems.add("【要点未命中】Q=" + query + " | 期望关键词=" + Arrays.toString(keywords) + " | 答案片段=" + brief(ans));
 
             Map<String, Object> detail = new HashMap<>();
             detail.put("query", query);
@@ -627,6 +626,10 @@ public class LawDebugController {
             String title = ct.getTitle();
             if (title == null) continue;
             String cleanTitle = title.replaceAll("[^\\u4e00-\\u9fa5]", "").replace("中华人民共和国", "").replace("最高人民法院关于", "").trim();
+            // 标题清洗后为空（如 "unknown"、URL 等）时必须跳过：
+            // 否则 cleanMentioned.contains("") 恒为 true，任何法名都会被判成「引用里有」，
+            // 抗幻觉指标会永远显示 100%。
+            if (cleanTitle.isBlank()) continue;
             if (cleanTitle.contains(cleanMentioned) || cleanMentioned.contains(cleanTitle)) return true;
         }
         return false;

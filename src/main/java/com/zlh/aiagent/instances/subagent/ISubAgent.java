@@ -2,6 +2,7 @@ package com.zlh.aiagent.instances.subagent;
 
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -46,6 +47,14 @@ public interface ISubAgent {
      * 空列表表示该子 Agent 不参与关键词路由（只能靠 LLM 路由选中）。
      */
     default List<String> getRoutingKeywords() {
-        return List.of();
+        return Collections.emptyList();
     }
+
+    /**
+     * 路由排除关键词：命中这些词时，绝对不要路由到该子Agent
+     */
+    default List<String> getExcludeKeywords() {
+        return Collections.emptyList();
+    }
+
 }

@@ -2,7 +2,7 @@ agent:
   domain:
     name: law
     display-name: 法务合同审查助手
-    default-agent: explore # 如果没有写专用的法务子 Agent，先用 explore 兜底
+    default-agent: legal-consultation
     pass-threshold: 7.5
     retrieval-min-score: 0.4
 

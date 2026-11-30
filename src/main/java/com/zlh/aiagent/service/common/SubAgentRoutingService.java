@@ -27,22 +27,22 @@ import java.util.stream.Collectors;
 /**
  * 子 Agent 路由器。
  *
- * <p>路由策略：LLM 优先，关键词兜底。
+ * 路由策略：强信号关键词优先（正反双向）→ LLM 智能路由 → 兜底。
  *
- * <p>关键词表来源：子 Agent 自己声明为主（{@link ISubAgent#getRoutingKeywords()}），
+ * 关键词表来源：子 Agent 自己声明为主（{@link ISubAgent#getRoutingKeywords()}），
  * DomainConfig 的 routing-keywords 仅作补充、不覆盖。
  *
- * <p>默认 Agent 从 {@link DomainConfig#getDefaultAgent()} 读取，不再硬编码 "explore"。
+ * 默认 Agent 从 {@link DomainConfig#getDefaultAgent()} 读取，不再硬编码 "explore"。
  *
- * <p>功能分区：
- * <ul>
- *   <li>【A】依赖注入与核心字段</li>
- *   <li>【B】初始化（Agent 索引与关键词表）</li>
- *   <li>【C】路由主入口与执行</li>
- *   <li>【D】LLM 路由</li>
- *   <li>【E】关键词兜底路由</li>
- *   <li>【F】任务复杂度判断</li>
- *   <li>【G】工具方法</li>
+ * 功能分区：
+ *
+ *   【A】依赖注入与核心字段</li>
+ *   【B】初始化（Agent 索引与关键词表）</li>
+ *   【C】路由主入口与执行</li>
+ *   【D】LLM 路由</li>
+ *   【E】关键词兜底路由</li>
+ *   【F】任务复杂度判断</li>
+ *   【G】工具方法</li>
  * </ul>
  */
 @Slf4j
@@ -72,6 +72,12 @@ public class SubAgentRoutingService {
     /** 关键词 → agent 名（子 Agent 声明为主，yml 补充为辅） */
     private final Map<String, String> strongKeywords = new LinkedHashMap<>();
 
+    /** 反向排除关键词 → 绝对不能选的agent名（强信号：命中直接排除该子Agent） */
+    private final Map<String, Set<String>> excludeKeywords = new HashMap<>();
+
+    /** 全局MCP强信号关键词：命中直接返回空agent名，走MCP主链路，不进任何子Agent */
+    private final Set<String> mcpStrongKeywords = new HashSet<>();
+
     private Map<String, ISubAgent> agentIndex;
 
     //endregion
@@ -97,6 +103,13 @@ public class SubAgentRoutingService {
             for (String keyword : keywords) {
                 strongKeywords.put(keyword, agent.getName());
             }
+
+            // 加载各子Agent自己声明的排除关键词
+            List<String> excludes = agent.getExcludeKeywords();
+            if (excludes != null && !excludes.isEmpty()) {
+                Set<String> excludeSet = excludeKeywords.computeIfAbsent(agent.getName(), k -> new HashSet<>());
+                excludeSet.addAll(excludes.stream().map(String::toLowerCase).toList());
+            }
         }
         int fromAgents = strongKeywords.size();
 
@@ -121,9 +134,22 @@ public class SubAgentRoutingService {
             }
         }
 
+        // 3. 加载全局MCP强信号关键词（命中直接走MCP，不进任何子Agent）
+        List<String> mcpKeywords = domainConfig == null ? null : domainConfig.getMcpRoutingKeywords();
+        if (mcpKeywords != null) {
+            mcpStrongKeywords.addAll(mcpKeywords.stream().map(String::toLowerCase).toList());
+        }
+        // law域默认MCP强信号：合同审查/风险审查/输出报告/类案检索 等需要多工具调用的场景
+        if ("law".equals(domainConfig.getName())) {
+            mcpStrongKeywords.addAll(Arrays.asList(
+                    "类案检索", "相似案例", "判例", "裁判要旨",
+                    "对比合同", "合同对比", "批量审查", "上传合同"
+            ));
+        }
+
         routingPrompt = buildRoutingPrompt();
-        log.info("SubAgentRoutingService 初始化完成: agents={}, keywords={}（子Agent={}, yml补充={}）, defaultAgent={}",
-                agentIndex.keySet(), strongKeywords.size(), fromAgents, fromYml, defaultAgentName());
+        log.info("SubAgentRoutingService 初始化完成: agents={}, keywords={}（子Agent={}, yml补充={}）, mcpKeywords={}, defaultAgent={}",
+                agentIndex.keySet(), strongKeywords.size(), fromAgents, fromYml, mcpStrongKeywords.size(), defaultAgentName());
     }
 
     //endregion
@@ -132,21 +158,54 @@ public class SubAgentRoutingService {
 
     /**
      * 主入口：给定任务，返回路由决策。
-     * 优先 LLM，失败/非法则降级到关键词兜底。
+     * 路由优先级：MCP强信号 → 子Agent排除关键词 → LLM智能路由 → 关键词兜底。
+     * 返回agentName为空字符串表示走MCP主链路，不使用任何子Agent。
      */
     public RouteDecision route(String task) {
         if (task == null || task.isBlank()) {
             return new RouteDecision(defaultAgentName(), task, "空任务默认 " + defaultAgentName(), false);
         }
 
+        String lowerTask = task.toLowerCase(Locale.ROOT);
+
+        // 0. 最高优先级：MCP强信号命中，直接走MCP主链路，不进任何子Agent
+        for (String mcpKeyword : mcpStrongKeywords) {
+            if (lowerTask.contains(mcpKeyword)) {
+                log.info("🧭 MCP强信号命中: {} → 走MCP主链路，不进入子Agent", mcpKeyword);
+                return new RouteDecision("", task, "命中MCP强信号关键词: " + mcpKeyword, false);
+            }
+        }
+
+        // 只有一个子 Agent 时，直接返回，不调 LLM
+        if (agentIndex.size() == 1) {
+            String onlyAgent = agentIndex.keySet().iterator().next();
+            return new RouteDecision(onlyAgent, task, "单子 Agent 直接返回", false);
+        }
+
         // 1. 尝试 LLM 路由
         try {
             RouteDecision decision = routeByLlm(task);
-            if (decision != null && agentIndex.containsKey(decision.agentName())) {
-                log.info("🧭 LLM 路由 → {}（reason: {}）", decision.agentName(), decision.reason());
-                return decision;
-            }
-            if (decision != null) {
+            if (decision != null && decision.agentName() != null && !decision.agentName().isBlank()) {
+                // LLM选了agent，先检查排除关键词
+                String agentLower = decision.agentName().toLowerCase();
+                Set<String> agentExcludes = excludeKeywords.get(agentLower);
+                if (agentExcludes != null) {
+                    for (String excludeWord : agentExcludes) {
+                        if (lowerTask.contains(excludeWord)) {
+                            log.info("🧭 LLM路由命中排除关键词: agent={}, keyword={} → 降级走MCP主链路",
+                                    agentLower, excludeWord);
+                            return new RouteDecision("", task, "命中" + agentLower + "排除关键词: " + excludeWord, false);
+                        }
+                    }
+                }
+                if (agentIndex.containsKey(decision.agentName())) {
+                    log.info("🧭 LLM 路由 → {}（reason: {}）", decision.agentName(), decision.reason());
+                    return decision;
+                }
+                if (decision.agentName().isBlank()) {
+                    log.info("🧭 LLM 路由 → MCP主链路（reason: {}）", decision.reason());
+                    return decision;
+                }
                 log.warn("LLM 路由到不存在的 Agent: {}，降级到关键词匹配", decision.agentName());
             }
         } catch (ModelCircuitOpenException e) {
@@ -165,9 +224,14 @@ public class SubAgentRoutingService {
 
     /**
      * 便捷方法：直接执行路由后的 Agent。
+     * agentName为空时返回null，告知主链路走MCP。
      */
     public SubAgentResult routeAndExecute(String task, Map<String, Object> context) {
         RouteDecision decision = route(task);
+        // 空agent名 = 走MCP主链路，不执行子Agent
+        if (decision.agentName() == null || decision.agentName().isBlank()) {
+            return null;
+        }
         ISubAgent target = agentIndex.get(decision.agentName());
         if (target == null) {
             String fallbackName = defaultAgentName();
@@ -196,14 +260,16 @@ public class SubAgentRoutingService {
 
     //region 【D】LLM 路由
 
-    /** 调 LLM 做路由决策；返回 null 表示未拿到合法结果（交由关键词兜底）。 */
+    /** 调 LLM 做路由决策；返回 null 表示未拿到合法结果（交由关键词兜底）。
+     * agent为空字符串表示走MCP主链路。
+     */
     private RouteDecision routeByLlm(String task) throws JsonProcessingException {
         String prompt = routingPrompt + "\n\n【用户任务】\n" + task +
                 "\n\n请严格按上述 JSON 格式输出，不要输出其他内容，不要加 markdown 围栏。";
 
         List<ChatMessage> messages = List.of(
                 SystemMessage.from(prompt),
-                UserMessage.from("请为下面这个任务选择最合适的子 Agent：")
+                UserMessage.from("请为下面这个任务选择最合适的处理方式：")
         );
 
         ChatResponse resp = chatModel.chat(messages);
@@ -223,8 +289,12 @@ public class SubAgentRoutingService {
         String rewritten = text(node, "task");
         String reason = text(node, "reason");
 
-        if (agent == null || agent.isBlank()) {
-            return null;
+        // 支持LLM返回agent="mcp"或空字符串表示走MCP主链路
+        if ("mcp".equalsIgnoreCase(agent)) {
+            agent = "";
+        }
+        if (agent == null) {
+            agent = "";
         }
         return new RouteDecision(agent.trim().toLowerCase(),
                 rewritten != null ? rewritten : task,
@@ -232,26 +302,44 @@ public class SubAgentRoutingService {
                 true);
     }
 
-    /** 构建路由 Prompt：列出所有子 Agent 的能力与选择规则，要求输出固定 JSON。 */
+    /** 构建路由 Prompt：列出所有子 Agent 的能力与选择规则，要求输出固定 JSON。
+     * 按当前领域动态生成规则，不再硬编码code域规则。
+     */
     private String buildRoutingPrompt() {
         StringBuilder sb = new StringBuilder();
-        sb.append("你是一个子 Agent 路由器。根据用户任务，从下列子 Agent 中选择最合适的一个来处理，");
-        sb.append("并可以把用户原始任务重写为一段更聚焦、更适合目标子 Agent 执行的子任务描述。\n\n");
-        sb.append("可用子 Agent（name: 能力描述）:\n");
+        sb.append("你是一个任务路由器。根据用户任务，选择最合适的处理方式：要么选择一个专门的子Agent处理，要么选择走MCP主链路（让大模型自主调用工具完成）。\n\n");
+
+        sb.append("【可选处理方式】\n");
+        sb.append("- name=\"mcp\": 走大模型自主工具调用链路，适合需要调用多个工具、复杂任务、需要执行操作/生成报告/审查/多步推理的场景。\n");
         for (ISubAgent a : agentIndex.values()) {
             sb.append("- name=\"").append(a.getName()).append("\": ")
                     .append(a.getCapability().replace("\n", " "))
                     .append("\n");
         }
+
         sb.append("\n选择规则:\n");
-        sb.append("1. 验证/检查/评审类任务选 verify；\n");
-        sb.append("2. 复杂任务拆解/重构方案/多步骤实现选 plan；\n");
-        sb.append("3. 搜索代码/读文件/查调用关系/看结构选 explore；\n");
-        sb.append("4. 如果都不明确，选 ").append(defaultAgentName()).append("。\n");
+        // 根据当前领域生成对应规则
+        String domain = domainConfig != null ? domainConfig.getName() : "code";
+        if ("code".equals(domain)) {
+            sb.append("1. 验证/检查/评审类代码任务选 verify；\n");
+            sb.append("2. 复杂任务拆解/重构方案/多步骤实现选 plan；\n");
+            sb.append("3. 搜索代码/读文件/查调用关系/看结构选 explore；\n");
+            sb.append("4. 如果任务需要同时调用多个工具、执行复杂操作、生成报告，选 mcp；\n");
+            sb.append("5. 如果都不明确，选 ").append(defaultAgentName()).append("。\n");
+        } else if ("law".equals(domain)) {
+            sb.append("1. 简单法律咨询、法条查询、法律问题解答，选 legal-consultation；\n");
+            sb.append("2. 类案检索、相似案例、判例、裁判要旨，选 mcp；\n");
+            sb.append("3. 如果都不明确，选 mcp。\n");
+        } else {
+            sb.append("1. 优先选最匹配的专门子Agent；\n");
+            sb.append("2. 复杂多步任务、需要调用多个工具的任务，选 mcp；\n");
+            sb.append("3. 如果都不明确，选 mcp。\n");
+        }
+
         sb.append("\n必须严格输出下面格式的 JSON（不要 markdown、不要额外说明）:\n");
         sb.append("{\n");
-        sb.append("  \"agent\": \"子 Agent 名字\",\n");
-        sb.append("  \"task\": \"重写后的子任务描述（中文，具体可执行）\",\n");
+        sb.append("  \"agent\": \"子Agent名字，或填mcp表示走自主工具链路\",\n");
+        sb.append("  \"task\": \"重写后的任务描述（中文，具体可执行）\",\n");
         sb.append("  \"reason\": \"一句话说明为什么选它\"\n");
         sb.append("}\n");
         return sb.toString();
@@ -261,20 +349,46 @@ public class SubAgentRoutingService {
 
     //region 【E】关键词兜底路由
 
-    /** 关键词兜底：命中强信号词 -> domainConfig 默认 Agent -> 第一个注册的 Agent。 */
+    /** 关键词兜底：命中强信号词 -> 检查排除关键词 -> domainConfig 默认 Agent -> MCP兜底。
+     * 返回空agent名表示走MCP主链路。
+     */
     private RouteDecision routeByKeywords(String task) {
         String lower = task.toLowerCase(Locale.ROOT);
 
         // 1. 先扫强信号词（子 Agent 声明 + yml 补充）
+        String selectedAgent = null;
+        String hitKeyword = null;
         for (Map.Entry<String, String> e : strongKeywords.entrySet()) {
             if (lower.contains(e.getKey().toLowerCase(Locale.ROOT))) {
-                if (agentIndex.containsKey(e.getValue())) {
-                    return new RouteDecision(e.getValue(), task, "关键词命中: " + e.getKey(), false);
+                String candidate = e.getValue();
+                // 检查该agent的排除关键词
+                Set<String> excludes = excludeKeywords.get(candidate.toLowerCase(Locale.ROOT));
+                boolean excluded = false;
+                if (excludes != null) {
+                    for (String excludeWord : excludes) {
+                        if (lower.contains(excludeWord)) {
+                            excluded = true;
+                            log.debug("关键词命中{}，但排除词{}也命中，跳过", candidate, excludeWord);
+                            break;
+                        }
+                    }
+                }
+                if (!excluded && agentIndex.containsKey(candidate)) {
+                    selectedAgent = candidate;
+                    hitKeyword = e.getKey();
+                    break;
                 }
             }
         }
 
-        // 2. 默认兜底：DomainConfig.defaultAgent
+        if (selectedAgent != null) {
+            return new RouteDecision(selectedAgent, task, "关键词命中: " + hitKeyword, false);
+        }
+
+        // 2. 默认兜底：law域默认走MCP，其他域走DomainConfig.defaultAgent
+        if ("law".equals(domainConfig != null ? domainConfig.getName() : "")) {
+            return new RouteDecision("", task, "law域无匹配关键词，默认走MCP", false);
+        }
         String defaultAgent = defaultAgentName();
         if (agentIndex.containsKey(defaultAgent)) {
             return new RouteDecision(defaultAgent, task, "默认路由", false);
@@ -286,8 +400,8 @@ public class SubAgentRoutingService {
             return new RouteDecision(first, task, "无匹配，取第一个", false);
         }
 
-        // 4. 一个都没有（异常情况）
-        return new RouteDecision("", task, "无可用子 Agent", false);
+        // 4. 一个都没有，走MCP
+        return new RouteDecision("", task, "无可用子 Agent，走MCP", false);
     }
 
     //endregion

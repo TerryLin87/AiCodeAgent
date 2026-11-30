@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 //只有当配置文件里面配置的环境是code时才会加载该子agent
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
 public class VerifySubAgent implements ISubAgent {
 
     private static final Pattern EN_TOKEN = Pattern.compile("[A-Za-z][A-Za-z0-9_]*|\\d+[A-Za-z_][A-Za-z0-9_]*");

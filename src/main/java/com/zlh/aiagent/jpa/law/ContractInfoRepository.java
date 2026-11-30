@@ -29,6 +29,18 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
     /** 按管辖法院/仲裁机构查询 */
     List<ContractInfo> findByJurisdictionContaining(String jurisdiction);
 
+    /** 按甲方模糊匹配分页 */
+    Page<ContractInfo> findByPartyAContaining(String partyA, Pageable pageable);
+
+    /** 按乙方模糊匹配分页 */
+    Page<ContractInfo> findByPartyBContaining(String partyB, Pageable pageable);
+
+    /** 按管辖模糊匹配分页 */
+    Page<ContractInfo> findByJurisdictionContaining(String jurisdiction, Pageable pageable);
+
+    /** 按违约金比例模糊匹配分页 */
+    Page<ContractInfo> findByPenaltyRateContaining(String penaltyRate, Pageable pageable);
+
     // ==================== 2. 统计分析（用于演示“数字化管理”） ====================
 
     /** 统计某段时间内审查的合同总数量 */
@@ -72,4 +84,23 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime
     );
+
+    /** 多条件组合分页（甲方 + 乙方 + 金额 + 时间范围） */
+    @Query("""
+        SELECT c FROM ContractInfo c
+        WHERE (:partyA IS NULL OR c.partyA LIKE %:partyA%)
+          AND (:partyB IS NULL OR c.partyB LIKE %:partyB%)
+          AND (:minAmount IS NULL OR c.contractAmount >= :minAmount)
+          AND (:startTime IS NULL OR c.reviewTime >= :startTime)
+          AND (:endTime IS NULL OR c.reviewTime <= :endTime)
+    """)
+    Page<ContractInfo> searchContractsPaged(
+            @Param("partyA") String partyA,
+            @Param("partyB") String partyB,
+            @Param("minAmount") BigDecimal minAmount,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            Pageable pageable
+    );
+
 }

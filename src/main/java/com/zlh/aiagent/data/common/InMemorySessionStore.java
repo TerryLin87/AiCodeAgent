@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "agent.session.store", havingValue = "memory", matchIfMissing = true)
+@ConditionalOnProperty(name = "agent.session.store", havingValue = "memory", matchIfMissing = false)
 public class InMemorySessionStore implements ISessionStore {
     private final ConcurrentHashMap<String, AgentSession> sessions = new ConcurrentHashMap<>();
 
