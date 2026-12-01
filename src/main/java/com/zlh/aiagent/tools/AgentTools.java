@@ -50,7 +50,8 @@ public class AgentTools {
      * 获取引用缓存（供 CodeAgentLoopService 读取）
      */
     @Getter
-    private final java.util.Map<String, RetrievalResult> citationCache
+    // ★ 双层 Map：第一层 key 是 sessionId，第二层 key 是 sourceId
+    private final java.util.Map<String, java.util.Map<String, RetrievalResult>> sessionCitationCaches
             = new ConcurrentHashMap<>();
 
     /** 工具调用上限的统一提示语 */
@@ -329,24 +330,38 @@ public class AgentTools {
         });
     }
 
-    /** 清空引用缓存（每轮对话开始前调用） */
+    /**
+     * 清空引用缓存（每轮对话开始前调用）。
+     * 无参版本保留作为兜底，但建议尽量使用带 sessionId 的版本。
+     */
     public void clearCitationCache() {
-        citationCache.clear();
+        sessionCitationCaches.clear();
     }
 
     /**
      * 从检索结果列表收集引用 ID，同时填充缓存，返回 {@code [ref:id1,id2]} 标记。
+     * 这里通过 ToolCallGuard 获取当前的 sessionId，确保数据存在对应的会话桶里。
      *
      * @param results 检索结果列表，可为空
      * @return 形如 "\n[ref:abc,def]" 的标记；无结果时返回空串
      */
     private String buildRefTag(java.util.List<? extends RetrievalResult> results) {
         if (results == null || results.isEmpty()) return "";
+
+        // ★ 核心：从当前线程上下文中获取 sessionId
+        String sessionId = ToolCallGuard.getCurrentSession();
+        if (sessionId == null) {
+            sessionId = "default";
+        }
+
+        // 获取当前会话对应的引用缓存
+        java.util.Map<String, RetrievalResult> cache = getCitationCache(sessionId);
+
         Set<String> ids = new LinkedHashSet<>();
         for (RetrievalResult r : results) {
             String id = r.getSourceId();
             if (id != null && !id.isBlank()) {
-                citationCache.putIfAbsent(id, r);
+                cache.putIfAbsent(id, r);
                 ids.add(id);
             }
         }
@@ -402,8 +417,18 @@ public class AgentTools {
      * 把检索结果写入本会话引用缓存，并返回 {@code [ref:id1,id2]} 标记，
      * 调用方应追加到工具返回文本末尾。
      */
-    public String registerCitations(java.util.List<? extends RetrievalResult> results) {
+    public String registerCitations(List<? extends RetrievalResult> results) {
         return buildRefTag(results);
     }
 
+    public Map<String, RetrievalResult> getCitationCache(String sessionId) {
+        if (sessionId == null) sessionId = "default";
+        return sessionCitationCaches.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
+    }
+
+    public void clearCitationCache(String sessionId) {
+        if (sessionId != null) {
+            sessionCitationCaches.remove(sessionId);
+        }
+    }
 }

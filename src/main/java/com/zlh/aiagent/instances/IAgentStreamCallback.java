@@ -12,7 +12,7 @@ public interface IAgentStreamCallback {
     /** 完整工具调用，模型侧流式分片拼接完成 */
     void onToolCalls(List<ToolExecutionRequest> toolExecutionRequests);
     /** 全部完成 */
-    void onDone();
+    void onDone(String fullText);
     /** 异常 */
     void onError(Throwable e);
 }

@@ -6,11 +6,9 @@ import com.zlh.aiagent.data.common.http.AgentResponse;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 import com.zlh.aiagent.enums.AgentStatus;
 import com.zlh.aiagent.enums.CallType;
-import com.zlh.aiagent.instances.IAgentStreamCallback;
-import com.zlh.aiagent.instances.IIntentHandler;
-import com.zlh.aiagent.instances.IStreamChatCallback;
-import com.zlh.aiagent.instances.IToolPlugin;
+import com.zlh.aiagent.instances.*;
 import com.zlh.aiagent.model.DeepSeekModel;
+import com.zlh.aiagent.model.DeepSeekStreamingChatModel;
 import com.zlh.aiagent.service.code.SelfEvaluationService;
 import com.zlh.aiagent.service.code.subagent.PlanSubAgent;
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
@@ -38,6 +36,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -167,11 +166,7 @@ public class CodeAgentLoopService {
 
     //region 【D】Assistant 定义与初始化
 
-    public interface CodingAssistant {
-        String chat(@MemoryId String sessionId, @dev.langchain4j.service.UserMessage String message);
-    }
-
-    private CodingAssistant assistant;
+    private ICodingAssistant assistant;
 
     @PostConstruct
     public void init() {
@@ -186,8 +181,9 @@ public class CodeAgentLoopService {
                     "领域 " + domainConfig.getName() + " 既没有注册本地工具，也没有 MCP 工具，无法启动");
         }
 
-        var builder = AiServices.builder(CodingAssistant.class)
+        var builder = AiServices.builder(ICodingAssistant.class)
                 .chatModel(deepSeekModel)
+                .streamingChatModel(new DeepSeekStreamingChatModel(deepSeekModel))
                 .chatMemoryProvider(memoryId -> {
                     String sessionId = (String) memoryId;
                     return sessionManager.getOrCreateSession(sessionId).getChatMemory();
@@ -429,12 +425,12 @@ public class CodeAgentLoopService {
 
                         String rawContent = doExecute(sessionId, userMessage, effectiveToken);
 
-                        List<Citation> citations = extractCitations(rawContent);
+                        List<Citation> citations = extractCitations(sessionId,rawContent);
                         String cleanContent = rawContent == null ? ""
                                 : rawContent.replaceAll("\\n?\\[ref:[^]]+]", "").trim();
 
                         //物理拦截幻觉法名
-                        cleanContent = sanitizeHallucinatedLaws(cleanContent);
+                        cleanContent = sanitizeHallucinatedLaws(sessionId,cleanContent);
 
                         List<String> toolCalls = toolCallTrace.getToolNames(sessionId);
                         Map<String, Object> metadata = new HashMap<>();
@@ -476,7 +472,7 @@ public class CodeAgentLoopService {
         }
     }
 
-    private List<Citation> extractCitations(String content) {
+    private List<Citation> extractCitations(String sessionId, String content) {
         if (content == null || content.isBlank()) return List.of();
         Set<String> ids = new LinkedHashSet<>();
         Matcher m = Pattern.compile("\\[ref:([^\\]]+)\\]").matcher(content);
@@ -486,7 +482,8 @@ public class CodeAgentLoopService {
                 if (!trimmed.isEmpty()) ids.add(trimmed);
             }
         }
-        Map<String, RetrievalResult> cache = agentTools.getCitationCache();
+        // ★ 修改：传入 sessionId 获取当前会话的缓存
+        Map<String, RetrievalResult> cache = agentTools.getCitationCache(sessionId);
         List<Citation> citations = new ArrayList<>();
         for (String id : ids) {
             RetrievalResult r = cache.get(id);
@@ -502,11 +499,11 @@ public class CodeAgentLoopService {
      * 清洗大模型回答中的幻觉法名：
      * 将不在本次检索白名单里的《xxx法》降级为普通文本，或者直接剔除。
      */
-    private String sanitizeHallucinatedLaws(String answer) {
+    private String sanitizeHallucinatedLaws(String sessionId, String answer) {
         if (answer == null || answer.isBlank()) return answer;
 
-        // 1. 严格提取合法引用（直接用 title，不使用互相包含）
-        Set<String> validLaws = agentTools.getCitationCache().values().stream()
+        // ★ 修改：传入 sessionId 获取当前会话的合法法名白名单
+        Set<String> validLaws = agentTools.getCitationCache(sessionId).values().stream()
                 .map(r -> r.getMetadata("lawName"))
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -515,7 +512,6 @@ public class CodeAgentLoopService {
             return answer.replaceAll("《([^》]{2,40})》", "$1");
         }
 
-        // 2. 构建正则
         Pattern pattern = Pattern.compile("《([^》]{2,40})》");
         Matcher matcher = pattern.matcher(answer);
         StringBuilder sb = new StringBuilder();
@@ -523,14 +519,9 @@ public class CodeAgentLoopService {
         while (matcher.find()) {
             String mentionedLaw = matcher.group(1).replace("〈", "(").replace("〉", ")").trim();
 
-            // 3. ★ 核心改动：必须是“严格包含”。如果大模型捏造了《食品安全法》，而白名单里只有《食品安全法解释》，绝不能放过
             boolean isValid = validLaws.stream().anyMatch(valid -> {
-                // 去掉所有括号和空格，只留汉字，防止因为书名号嵌套导致匹配失败
                 String cleanValid = valid.replaceAll("[^\\u4e00-\\u9fa5]", "");
                 String cleanMentioned = mentionedLaw.replaceAll("[^\\u4e00-\\u9fa5]", "");
-
-                // 如果白名单里的全称包含了模型说的简称（比如白名单是"最高法关于...解释"，模型说"关于...解释"）
-                // 或者模型说的和法名完全一致
                 return cleanValid.contains(cleanMentioned) || cleanMentioned.contains(cleanValid);
             });
 
@@ -623,16 +614,13 @@ public class CodeAgentLoopService {
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
         resetToolsForSession(sessionId);
-        agentTools.clearCitationCache();
-
-        final AtomicReference<Throwable> errorRef = new AtomicReference<>();
-        final AtomicReference<String> doneText = new AtomicReference<>();
-        final AtomicReference<List<ToolExecutionRequest>> toolCallsRef = new AtomicReference<>();
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        agentTools.clearCitationCache(sessionId);
+        StringBuilder fullText = new StringBuilder();
 
         try {
             ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, callback);
-            // 命中子Agent逐token输出，保持流式体验
+
+            // 命中子Agent直接逐字输出
             if (prep.subAgentResult != null) {
                 String subContent = prep.subAgentResult;
                 for (char c : subContent.toCharArray()) {
@@ -643,7 +631,7 @@ public class CodeAgentLoopService {
                         throw new CancellationToken.CancelledException("请求已取消");
                     }
                 }
-                callback.onDone();
+                callback.onDone(subContent);
                 return;
             }
             AgentSession session = prep.session;
@@ -651,70 +639,83 @@ public class CodeAgentLoopService {
 
             checkCancelled(cancelToken);
 
-            // 构造 ChatRequest + 流式调用
-            ChatRequest chatRequest = buildChatRequest(session, finalUserMessage);
+            // ★ 核心：直接调用流式接口
+            dev.langchain4j.service.TokenStream tokenStream = assistant.chatStream(sessionId, finalUserMessage);
 
-            StringBuilder tokenBuf = new StringBuilder();
-            IStreamChatCallback modelCb = new IStreamChatCallback() {
-                @Override public void onToken(String token) {
-                    tokenBuf.append(token);
-                    callback.onToken(token);
-                }
-                @Override public void onCompleteToolCalls(List<ToolExecutionRequest> toolCalls) {
-                    toolCallsRef.set(toolCalls);
-                }
-                @Override public void onComplete() {
-                    doneText.set(tokenBuf.toString());
-                }
-                @Override public void onError(Throwable t) {
-                    errorRef.set(t);
-                }
-            };
-            deepSeekModel.streamChat(chatRequest, CallType.MAIN_CHAT, modelCb, cancelToken);
+            final CountDownLatch latch = new CountDownLatch(1);
+            final AtomicReference<Throwable> errorRef = new AtomicReference<>();
+            final StringBuilder buffer = new StringBuilder(); // 用于拦截未闭合的标签
 
-            // 返回后统一判断
-            if (errorRef.get() instanceof CancellationToken.CancelledException) {
-                cancelled.set(true);
-                return;
+            tokenStream
+                    .onPartialResponse(token -> {
+                        if (cancelToken != null && cancelToken.isCancelled()) return;
+                        fullText.append(token);
+                        buffer.append(token);
+
+                        // 检查 buffer 里是否有未闭合的 '['
+                        int lastOpenBracket = buffer.lastIndexOf("[");
+                        int lastCloseBracket = buffer.lastIndexOf("]");
+
+                        if (lastOpenBracket > lastCloseBracket) {
+                            // 说明有没闭合的 '['，比如 '[ref'，暂缓推给前端
+                            String toSend = buffer.substring(0, lastOpenBracket);
+                            if (!toSend.isEmpty()) {
+                                callback.onToken(toSend);
+                                // 保留 '[' 之后的内容在 buffer 里等下一次拼接
+                                buffer.delete(0, lastOpenBracket);
+                            }
+                        } else {
+                            // 标签闭合了，或者根本没有标签，直接推给前端
+                            // 但是如果有闭合的标签，我们要把它删掉再推（或者留给前端）
+                            String toSend = buffer.toString();
+                            callback.onToken(toSend);
+                            buffer.setLength(0); // 清空 buffer
+                        }
+                    })
+                    .onToolExecuted(toolExecution -> {
+                        callback.onEvent("event", "已执行工具: " + toolExecution.request().name());
+                    })
+                    .onCompleteResponse(response -> {
+                        latch.countDown();
+                    })
+                    .onError(error -> {
+                        errorRef.set(error);
+                        latch.countDown();
+                    })
+                    .start();
+
+            // 阻塞等待流式输出完成
+            latch.await();
+
+            if (errorRef.get() != null) {
+                if (errorRef.get() instanceof CancellationToken.CancelledException) {
+                    throw (CancellationToken.CancelledException) errorRef.get();
+                }
+                throw new RuntimeException(errorRef.get());
             }
-            if (errorRef.get() != null) return;
 
-            List<ToolExecutionRequest> toolCalls = toolCallsRef.get();
-            String finalText = doneText.get();
-            if (toolCalls != null && !toolCalls.isEmpty()) {
-                callback.onToolCalls(toolCalls);
-                callback.onEvent("tool", "模型请求调用 " + toolCalls.size() + " 个工具");
-            } else if (finalText != null) {
-                callback.onEvent("event", "模型流式输出结束");
-            }
-
-            // 取消则不持久化
             if (cancelToken != null && cancelToken.isCancelled()) {
-                cancelled.set(true);
                 return;
             }
 
-            sessionManager.addUserMessage(sessionId, userMessage);
-            sessionManager.addAssistantMessage(sessionId, finalText == null ? "" : finalText);
-            syncWorkingMemoryWithTrace(sessionId);
+            // 持久化长期记忆
+            longTermMemoryService.storeMemory(sessionId, "user", userMessage);
+            longTermMemoryService.storeMemory(sessionId, "assistant", fullText.toString());
+            sessionManager.replaceSessionMemory(sessionId, session.getMessages());
 
         } catch (CancellationToken.CancelledException ce) {
-            cancelled.set(true);
             log.info("流式会话 {} 执行被取消", sessionId);
-        } catch (Throwable t) {
-            errorRef.compareAndSet(null, t);
-            log.error("流式执行异常, sessionId={}", sessionId, t);
+            callback.onError(ce);
+            return;
+        } catch (Exception e) {
+            log.error("流式执行异常", e);
+            callback.onError(e);
+            return;
         } finally {
             cleanupPendingContext(sessionId);
         }
 
-        if (cancelled.get()) {
-            callback.onError(new CancellationToken.CancelledException("请求已取消"));
-        } else if (errorRef.get() != null) {
-            callback.onError(errorRef.get());
-        } else {
-            callback.onDone();
-        }
+        callback.onDone(fullText.toString());
     }
 
     private ChatRequest buildChatRequest(AgentSession session, String userMessage) {

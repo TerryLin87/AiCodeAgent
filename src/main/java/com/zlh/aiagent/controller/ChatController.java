@@ -2,11 +2,14 @@ package com.zlh.aiagent.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.common.AgentSession;
+import com.zlh.aiagent.data.common.Citation;
+import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.common.http.AgentResponse;
 import com.zlh.aiagent.data.common.http.ChatMessageRequest;
 import com.zlh.aiagent.instances.IAgentStreamCallback;
 import com.zlh.aiagent.service.common.CodeAgentLoopService;
 import com.zlh.aiagent.service.common.SessionManager;
+import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.CancellationToken;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import io.github.resilience4j.ratelimiter.RateLimiter;
@@ -14,6 +17,7 @@ import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,15 +25,18 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 @Slf4j
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {
+
+    @Autowired
+    private AgentTools agentTools;
+
+    @Autowired()
+    private io.milvus.client.MilvusServiceClient milvusClient;
 
     private final CodeAgentLoopService agentLoopService;
     private final SessionManager sessionManager;
@@ -145,6 +152,7 @@ public class ChatController {
             return emitter;
         }
 
+        String finalSessionId1 = sessionId;
         new Thread(() -> {
             try {
                 agentLoopService.streamExecute(finalSessionId, message, new IAgentStreamCallback() {
@@ -176,11 +184,33 @@ public class ChatController {
                         }
                     }
                     @Override
-                    public void onDone() {
+                    public void onDone(String fullText) {
                         try {
+                            // ★ 核心修复：在这里把引用提取出来
+                            List<Citation> citations = new ArrayList<>();
+                            Map<String, RetrievalResult> cache = agentTools.getCitationCache(finalSessionId1);
+                            for (RetrievalResult r : cache.values()) {
+                                Citation c = Citation.from(r);
+                                if (c != null) citations.add(c);
+                            }
+
+                            // 把引用和完成信号一起通过 result 事件推给前端
+                            Map<String, Object> resultData = new HashMap<>();
+                            resultData.put("citations", citations);
+
+                            String json = mapper.writeValueAsString(resultData);
+                            emitter.send(SseEmitter.event().name("result").data(json, MediaType.APPLICATION_JSON));
+
+                            // 最后发 done 信号
                             emitter.send(SseEmitter.event().name("done").data("{\"ok\":true}", MediaType.APPLICATION_JSON));
                             emitter.complete();
-                        }catch (Exception ignore){}
+                            // 发送结束后，顺手把这个 session 的缓存清理掉，防止内存泄漏
+                            agentTools.clearCitationCache(finalSessionId1);
+                        } catch (Exception e) {
+                            log.error("推送最终引用失败", e);
+                            emitter.complete();
+                            agentTools.clearCitationCache(finalSessionId1);
+                        }
                     }
                     @Override
                     public void onError(Throwable e) {
@@ -260,4 +290,5 @@ public class ChatController {
         }
         return sb.toString();
     }
+
 }

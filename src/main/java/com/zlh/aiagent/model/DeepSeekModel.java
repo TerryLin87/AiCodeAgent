@@ -365,10 +365,10 @@ public class DeepSeekModel implements ChatModel {
                                 JSONObject delta = choices.getJSONObject(0).getJSONObject("delta");
                                 if (delta == null) return;
 
-                                Object reasoning = delta.get("reasoning_content");
-                                if (reasoning != null && !reasoning.toString().isBlank()) {
-                                    callback.onToken(reasoning.toString());
-                                }
+//                                Object reasoning = delta.get("reasoning_content");
+//                                if (reasoning != null && !reasoning.toString().isBlank()) {
+//                                    callback.onToken(reasoning.toString());
+//                                }
                                 Object contentVal = delta.get("content");
                                 if (contentVal != null && !contentVal.toString().isBlank()) {
                                     callback.onToken(contentVal.toString());
