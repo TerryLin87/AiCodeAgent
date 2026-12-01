@@ -21,6 +21,9 @@ public class ContractInfo {
     private String penaltyRate;    // 违约金比例
     private String jurisdiction;   // 管辖约定
     private String effectiveDate;  // 生效日期
-
+    private Integer promptTokens;  //本次审查的输入 token 总量
+    private Integer completionTokens;  //本次审查的输出 token 总量
+    private Integer totalTokens;  //本次审查的总 token 总量
     private LocalDateTime reviewTime; // 审查时间
+    private String reportFileName;  //审查报告文件名（用于台账下载）
 }

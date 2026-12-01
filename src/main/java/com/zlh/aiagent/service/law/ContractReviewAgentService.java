@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -32,12 +33,13 @@ public class ContractReviewAgentService {
     private final String agentMcpBaseUrl = "http://localhost:8082/api/contract";
 
     /**
-     * 同步合同审查接口
+     * 同步合同审查接口。
+     * 返回体 = 审查报告正文（不含 token 信息，token 已落库到 ContractInfo）。
      */
     public String reviewContract(String filePath) {
         try {
-            // 传入一个空的进度回调，因为同步接口不需要实时推送给前端
-            return executeReviewPipeline(filePath, (msg) -> {});
+            ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {});
+            return result.content;
         } catch (Exception e) {
             log.error("同步合同审查失败", e);
             return "审查失败: " + e.getMessage();
@@ -45,13 +47,13 @@ public class ContractReviewAgentService {
     }
 
     /**
-     * 流式合同审查接口（SSE）
+     * 流式合同审查接口（SSE）。
+     * result 事件里带 token，前端可以直接展示。
      */
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
         new Thread(() -> {
             try {
-                // 把 SseEmitter 的发送逻辑作为回调传进去
-                String reviewContent = executeReviewPipeline(filePath, (msg) -> {
+                ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {
                     try {
                         emitter.send(SseEmitter.event().name("progress").data(msg));
                     } catch (Exception e) {
@@ -59,10 +61,14 @@ public class ContractReviewAgentService {
                     }
                 });
 
-                emitter.send(SseEmitter.event().name("result").data(Map.of(
-                        "fileName", extractFileNameFromResult(reviewContent),
-                        "content", reviewContent
-                )));
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("fileName", result.fileName);
+                payload.put("content", result.content);
+                payload.put("promptTokens", result.promptTokens);
+                payload.put("completionTokens", result.completionTokens);
+                payload.put("totalTokens", result.promptTokens + result.completionTokens);
+
+                emitter.send(SseEmitter.event().name("result").data(payload));
                 emitter.complete();
 
             } catch (Exception e) {
@@ -76,9 +82,12 @@ public class ContractReviewAgentService {
     }
 
     // =========================================================================================
-    // 核心公共流水线（统一编排、双轮审查、落库、导出）
+    // 核心公共流水线：统一编排、双轮审查、token 累加、落库、导出
     // =========================================================================================
-    private String executeReviewPipeline(String filePath, Consumer<String> progressCallback) {
+    private ReviewPipelineResult executeReviewPipeline(String filePath, Consumer<String> progressCallback) {
+        // 0. token 累加器：整条流水线共用，三次大模型调用都往里累加
+        int[] tokenAcc = new int[]{0, 0};
+
         // 1. 读文件
         progressCallback.accept("开始解析合同...");
         String contractText = restTemplate.postForObject(
@@ -126,9 +135,11 @@ public class ContractReviewAgentService {
                 .replace("__PLAYBOOK_TEXT__", playbookText)
                 .replace("__CONTRACT_TEXT__", clausesText.toString());
 
-        String playbookRisks = deepSeekModel.doChat(ChatRequest.builder()
+        ChatResponse resp1 = deepSeekModel.doChat(ChatRequest.builder()
                 .messages(java.util.List.of(SystemMessage.from("你是法务审查员，严格按格式输出。"),
-                        UserMessage.from(playbookPrompt))).build()).aiMessage().text();
+                        UserMessage.from(playbookPrompt))).build());
+        accumulate(tokenAcc, resp1);
+        String playbookRisks = resp1.aiMessage().text();
 
         // ==================== 第二轮：法条合规辅助扫描（RAG） ====================
         progressCallback.accept("第二轮审查：法条合规辅助扫描找漏...");
@@ -158,62 +169,60 @@ public class ContractReviewAgentService {
 
         String auditPrompt = auditPromptTemplate.replace("__CONTRACT_TEXT__", clausesText.toString());
 
-        String auditRisks = deepSeekModel.doChat(ChatRequest.builder()
+        ChatResponse resp2 = deepSeekModel.doChat(ChatRequest.builder()
                 .messages(java.util.List.of(SystemMessage.from("你是资深合伙人，专门查漏补缺。"),
-                        UserMessage.from(auditPrompt))).build()).aiMessage().text();
+                        UserMessage.from(auditPrompt))).build());
+        accumulate(tokenAcc, resp2);
+        String auditRisks = resp2.aiMessage().text();
 
         // ==================== 组装最终结果 ====================
         progressCallback.accept("双层审查完成，正在生成最终红绿灯报告...");
         String reviewContent = formatFinalReport(playbookRisks, auditRisks);
 
-        // 落库
-        extractAndSaveContractInfo(filePath, contractText);
+        String baseName = filePath;
+        int dotIdx = filePath.lastIndexOf('.');
+        if (dotIdx > 0) baseName = filePath.substring(0, dotIdx);
+        String timestamp = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String fileName = baseName + "_审查报告_" + timestamp + ".docx";
+
+        // 落库（内部有第三次 doChat，会继续累加到 tokenAcc）
+        extractAndSaveContractInfo(filePath, contractText,fileName, tokenAcc);
 
         // 4. 导出 Word
-        String fileName = "合同审查报告_" + System.currentTimeMillis() + ".docx";
-        String exportRes = restTemplate.postForObject(
+        restTemplate.postForObject(
                 agentMcpBaseUrl + "/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
 
-        // 返回带文件名标识的结果（如果是同步接口，直接返回给前端；如果是流式接口，用于组装 result 事件）
-        return exportRes + "\n\n" + reviewContent;
-    }
+        log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}",
+                filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1]);
 
-    /**
-     * 辅助方法：从流水线结果里提取出保存的文件名
-     */
-    private String extractFileNameFromResult(String result) {
-        if (result != null && result.contains("文件名：")) {
-            return result.split("文件名：")[1].split("\n")[0].trim();
-        }
-        return "合同审查报告.docx";
+        return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1]);
     }
 
     /**
      * 将两次独立审查的结果拼装成最终的稳定格式
      */
     private String formatFinalReport(String playbookRisks, String auditRisks) {
-        // 清洗可能自带的 markdown
-        playbookRisks = playbookRisks.replaceAll("^#+\\s*", "").replaceAll("风险点 \\d+：", "风险点：");
-        auditRisks = auditRisks.replaceAll("^#+\\s*", "").replaceAll("额外风险 \\d+：", "额外风险：");
+        playbookRisks = normalizeRiskBlocks(playbookRisks, "风险点");
+        auditRisks = normalizeRiskBlocks(auditRisks, "额外风险");
 
-        // 提取数量
-        int playbookCount = playbookRisks.split("风险点：").length - 1;
-        int auditCount = auditRisks.split("额外风险：").length - 1;
+        int playbookCount = countBlocks(playbookRisks, "#### 风险点：");
+        int auditCount = countBlocks(auditRisks, "#### 额外风险：");
 
         StringBuilder sb = new StringBuilder();
-        sb.append("### 一、审查结论\n\n");
+        sb.append("## 一、审查结论\n\n");
         sb.append("经双重审查，系统为您发现 **").append(playbookCount).append("** 项 Playbook 标准偏离，以及 **")
                 .append(auditCount).append("** 项合伙人盲审兜底风险。\n\n");
 
-        sb.append("### 二、Playbook 标准偏离（律所红线）\n\n");
+        sb.append("## 二、Playbook 标准偏离（律所红线）\n\n");
         if (playbookCount == 0) {
             sb.append("未发现偏离。\n\n");
         } else {
             sb.append(playbookRisks.trim()).append("\n\n");
         }
 
-        sb.append("### 三、资深合伙人盲审兜底（额外发现）\n\n");
-        if (auditRisks.contains("未发现额外风险") || auditCount == 0) {
+        sb.append("## 三、资深合伙人盲审兜底（额外发现）\n\n");
+        if (auditCount == 0) {
             sb.append("未发现额外风险。\n\n");
         } else {
             sb.append(auditRisks.trim()).append("\n\n");
@@ -223,10 +232,52 @@ public class ContractReviewAgentService {
         return sb.toString();
     }
 
+    private String normalizeRiskBlocks(String raw, String prefix) {
+        if (raw == null || raw.isBlank()) return "";
+        String cleaned = raw.replaceAll("(?m)^#+\\s*", "").trim();
+        cleaned = cleaned.replaceAll(prefix + "\\s*\\d+\\s*：", prefix + "：");
+
+        StringBuilder result = new StringBuilder();
+        String[] lines = cleaned.split("\n");
+        boolean inBlock = false;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith(prefix + "：")) {
+                if (inBlock) result.append("\n");
+                String title = trimmed;
+                if (!title.contains("（HIGH）") && !title.contains("（MEDIUM）")
+                        && !title.contains("（LOW）") && !title.contains("(HIGH)")
+                        && !title.contains("(MEDIUM)") && !title.contains("(LOW)")
+                        && !title.contains("高风险") && !title.contains("中风险") && !title.contains("低风险")) {
+                    title = title + "【高风险】";
+                }
+                result.append("#### ").append(title).append("\n");
+                inBlock = true;
+            } else {
+                result.append(line).append("\n");
+            }
+        }
+        return result.toString().trim();
+    }
+
+    private int countBlocks(String text, String prefix) {
+        if (text == null || text.isBlank()) return 0;
+        int count = 0;
+        int idx = 0;
+        while ((idx = text.indexOf(prefix, idx)) >= 0) {
+            count++;
+            idx += prefix.length();
+        }
+        return count;
+    }
+
     /**
-     * 提取合同要素并存入 MySQL
+     * 提取合同要素并存入 MySQL。
+     *
+     * <p>tokenAcc 是流水线共享的累加器，这里第三次大模型调用（要素提取）也会往里累加，
+     * 保证落库的 token 覆盖三轮调用。</p>
      */
-    private void extractAndSaveContractInfo(String filePath, String contractText) {
+    private void extractAndSaveContractInfo(String filePath, String contractText,String reportFileName, int[] tokenAcc) {
         try {
             String promptTemplate = """
                 请从以下合同文本中提取核心商业要素。严格输出纯 JSON，不要输出任何解释或 Markdown 标记。
@@ -248,6 +299,9 @@ public class ContractReviewAgentService {
                     .build();
 
             ChatResponse resp = deepSeekModel.doChat(request);
+            // ★ 要素提取这轮也累加到 tokenAcc
+            accumulate(tokenAcc, resp);
+
             String jsonStr = resp.aiMessage().text().replaceAll("(?s)```(?:json)?\\s*(.*?)\\s*```", "$1").trim();
             JSONObject json = JSON.parseObject(jsonStr);
 
@@ -261,10 +315,56 @@ public class ContractReviewAgentService {
             info.setEffectiveDate(json.getString("effectiveDate"));
             info.setReviewTime(java.time.LocalDateTime.now());
 
+            // ★ token 落库（包含三轮调用）
+            info.setPromptTokens(tokenAcc[0]);
+            info.setCompletionTokens(tokenAcc[1]);
+            info.setTotalTokens(tokenAcc[0] + tokenAcc[1]);
+
+            info.setReportFileName(reportFileName);
+
             contractInfoRepository.save(info);
-            log.info("成功提取并保存合同要素：甲方={}, 金额={}", info.getPartyA(), info.getContractAmount());
+            log.info("成功提取并保存合同要素：甲方={}, 金额={}, tokens(in/out/total)={}/{}/{}",
+                    info.getPartyA(), info.getContractAmount(),
+                    info.getPromptTokens(), info.getCompletionTokens(), info.getTotalTokens());
         } catch (Exception e) {
             log.error("提取合同要素失败，不影响主流程", e);
+        }
+    }
+
+    /** 从 ChatResponse 里读 token，缺失返回 0 */
+    private int[] readUsage(ChatResponse response) {
+        try {
+            var tu = response.metadata().tokenUsage();
+            if (tu == null) return new int[]{0, 0};
+            int in = tu.inputTokenCount() != null ? tu.inputTokenCount() : 0;
+            int out = tu.outputTokenCount() != null ? tu.outputTokenCount() : 0;
+            return new int[]{in, out};
+        } catch (Exception e) {
+            return new int[]{0, 0};
+        }
+    }
+
+    /** 累加：把一个 ChatResponse 的 token 塞进累加器 */
+    private void accumulate(int[] acc, ChatResponse response) {
+        int[] cur = readUsage(response);
+        acc[0] += cur[0];
+        acc[1] += cur[1];
+    }
+
+    /**
+     * 流水线结果：一次性把文件名、正文、token 三个信息带回来。
+     */
+    private static class ReviewPipelineResult {
+        final String fileName;
+        final String content;
+        final int promptTokens;
+        final int completionTokens;
+
+        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens) {
+            this.fileName = fileName;
+            this.content = content;
+            this.promptTokens = promptTokens;
+            this.completionTokens = completionTokens;
         }
     }
 }

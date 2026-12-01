@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -103,11 +104,48 @@ public class ContractLedgerController {
         long thisMonth = repo.countByReviewTimeBetween(monthStart, now);
         BigDecimal monthAmount = repo.sumContractAmountByReviewTimeBetween(monthStart, now);
 
+        // ★ 新增 token 统计
+        Long monthTokens = repo.sumTotalTokensByReviewTimeBetween(monthStart, now);
+        Object[] promptCompletion = repo.sumPromptAndCompletionTokens(monthStart, now);
+        Long monthPrompt = (promptCompletion != null && promptCompletion.length > 0 && promptCompletion[0] != null)
+                ? ((Number) promptCompletion[0]).longValue() : 0L;
+        Long monthCompletion = (promptCompletion != null && promptCompletion.length > 1 && promptCompletion[1] != null)
+                ? ((Number) promptCompletion[1]).longValue() : 0L;
+
         Map<String, Object> m = new HashMap<>();
         m.put("totalContracts", total);
         m.put("monthContracts", thisMonth);
         m.put("monthAmount", monthAmount == null ? BigDecimal.ZERO : monthAmount);
+        m.put("monthTotalTokens", monthTokens == null ? 0L : monthTokens);
+        m.put("monthPromptTokens", monthPrompt);
+        m.put("monthCompletionTokens", monthCompletion);
         return m;
+    }
+
+    /**
+     * 新增：token 消耗明细（按合同类型或客户维度汇总）。
+     */
+    @GetMapping("/stats/tokens")
+    public Map<String, Object> tokenStats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime start = startTime != null ? startTime : now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
+        LocalDateTime end = endTime != null ? endTime : now;
+
+        List<Object[]> byParty = repo.sumTokensByPartyA(start, end);
+        List<Map<String, Object>> partyList = byParty.stream().map(row -> {
+            Map<String, Object> item = new HashMap<>();
+            item.put("partyA", row[0]);
+            item.put("totalTokens", row[1] == null ? 0L : ((Number) row[1]).longValue());
+            return item;
+        }).toList();
+
+        return Map.of(
+                "startTime", start,
+                "endTime", end,
+                "byPartyA", partyList
+        );
     }
 
     private static String blankToNull(String s) {

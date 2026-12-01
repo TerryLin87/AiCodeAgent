@@ -103,4 +103,24 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
             Pageable pageable
     );
 
+    // ==================== 5. Token 统计 ====================
+
+    /** 某段时间内的总 token 消耗 */
+    @Query("SELECT SUM(c.totalTokens) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
+    Long sumTotalTokensByReviewTimeBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 某段时间内的输入 / 输出 token 分布 */
+    @Query("SELECT SUM(c.promptTokens), SUM(c.completionTokens) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
+    Object[] sumPromptAndCompletionTokens(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 按甲方汇总 token（找出 token 消耗最大的客户） */
+    @Query("""
+        SELECT c.partyA, SUM(c.totalTokens)
+        FROM ContractInfo c
+        WHERE c.reviewTime BETWEEN :start AND :end
+        GROUP BY c.partyA
+        ORDER BY SUM(c.totalTokens) DESC
+    """)
+    List<Object[]> sumTokensByPartyA(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
 }

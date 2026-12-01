@@ -19,6 +19,7 @@ import dev.langchain4j.model.chat.request.json.*;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.ChatResponseMetadata;
 import dev.langchain4j.model.output.FinishReason;
+import dev.langchain4j.model.output.TokenUsage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -673,12 +674,25 @@ public class DeepSeekModel implements ChatModel {
                 : "length".equals(finishStr) ? FinishReason.LENGTH
                 : FinishReason.STOP;
 
+        // 解析 usage（如果 API 返回了的话）
+        Integer promptTokens = null;
+        Integer completionTokens = null;
+        JSONObject usage = resp.getJSONObject("usage");
+        if (usage != null) {
+            promptTokens = usage.getInteger("prompt_tokens");
+            completionTokens = usage.getInteger("completion_tokens");
+        }
+
+        ChatResponseMetadata.Builder metaBuilder = ChatResponseMetadata.builder()
+                .modelName(model)
+                .finishReason(finish);
+        if (promptTokens != null && completionTokens != null) {
+            metaBuilder.tokenUsage(new TokenUsage(promptTokens, completionTokens));
+        }
+
         return ChatResponse.builder()
                 .aiMessage(aiMessage)
-                .metadata(ChatResponseMetadata.builder()
-                        .modelName(model)
-                        .finishReason(finish)
-                        .build())
+                .metadata(metaBuilder.build())
                 .build();
     }
 
