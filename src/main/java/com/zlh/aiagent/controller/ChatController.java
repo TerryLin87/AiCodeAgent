@@ -15,6 +15,7 @@ import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
+import io.milvus.v2.client.MilvusClientV2;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,9 +35,6 @@ public class ChatController {
 
     @Autowired
     private AgentTools agentTools;
-
-    @Autowired()
-    private io.milvus.client.MilvusServiceClient milvusClient;
 
     private final CodeAgentLoopService agentLoopService;
     private final SessionManager sessionManager;
@@ -141,7 +139,7 @@ public class ChatController {
         Runnable cancelTask = () -> agentLoopService.cancelBySession(finalSessionId);
         emitter.onTimeout(cancelTask);
         emitter.onError(t -> cancelTask.run());
-        emitter.onCompletion(cancelTask);
+        // 不再注册 onCompletion：正常 complete() 同样会触发，会误取消同 session 的后续请求
 
         // 首帧返回sessionId给前端，方便后续取消
         try {
@@ -186,13 +184,8 @@ public class ChatController {
                     @Override
                     public void onDone(String fullText) {
                         try {
-                            // ★ 核心修复：在这里把引用提取出来
-                            List<Citation> citations = new ArrayList<>();
-                            Map<String, RetrievalResult> cache = agentTools.getCitationCache(finalSessionId1);
-                            for (RetrievalResult r : cache.values()) {
-                                Citation c = Citation.from(r);
-                                if (c != null) citations.add(c);
-                            }
+                            // 只提取本轮正文 [ref:...] 真正引用到的法条，与同步接口口径一致
+                            List<Citation> citations = agentLoopService.extractCitations(finalSessionId1, fullText);
 
                             // 把引用和完成信号一起通过 result 事件推给前端
                             Map<String, Object> resultData = new HashMap<>();
@@ -205,11 +198,11 @@ public class ChatController {
                             emitter.send(SseEmitter.event().name("done").data("{\"ok\":true}", MediaType.APPLICATION_JSON));
                             emitter.complete();
                             // 发送结束后，顺手把这个 session 的缓存清理掉，防止内存泄漏
-                            agentTools.clearCitationCache(finalSessionId1);
+                            agentTools.clearCitationCache();
                         } catch (Exception e) {
                             log.error("推送最终引用失败", e);
                             emitter.complete();
-                            agentTools.clearCitationCache(finalSessionId1);
+                            agentTools.clearCitationCache();
                         }
                     }
                     @Override

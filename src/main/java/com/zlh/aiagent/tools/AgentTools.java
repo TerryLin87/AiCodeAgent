@@ -1,5 +1,6 @@
 package com.zlh.aiagent.tools;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 import com.zlh.aiagent.instances.IKnowledgeGraphService;
@@ -14,8 +15,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,14 +48,28 @@ public class AgentTools {
     @Autowired
     private IKnowledgeGraphService knowledgeGraphService;
 
-    /** 本会话检索结果缓存：sourceId -> RetrievalResult，供 CodeAgentLoopService 提取 Citation
+    /**
+     * 引用缓存：sourceId -> RetrievalResult，供 CodeAgentLoopService 提取 Citation。
+     *
+     * <p>【为什么是全局单表，而不是按 sessionId 分桶】检索可能发生在与主流程不同的
+     * 线程上——例如模型经 MCP 调 {@code /internal/api/search-laws}，跑在 Tomcat 线程，
+     * 该线程的 ThreadLocal 里没有 sessionId。若按 session 分桶，写入会落到 default 桶，
+     * 而读取用的是真实 sessionId，引用就永远取不到（表现为 citations 恒为空）。</p>
+     *
+     * <p>sourceId 本身是"法名 + 条号 + 来源"的内容哈希（见 RetrievedClause#getSourceId），
+     * 天然可内容寻址，因此用一张全局表，读写在任意线程/Session 都一致。</p>
      * -- GETTER --
-     * 获取引用缓存（供 CodeAgentLoopService 读取）
+     * 获取全局引用缓存（sourceId -> RetrievalResult）。
+
      */
     @Getter
-    // ★ 双层 Map：第一层 key 是 sessionId，第二层 key 是 sourceId
-    private final java.util.Map<String, java.util.Map<String, RetrievalResult>> sessionCitationCaches
-            = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, RetrievalResult> citationCache =
+            Caffeine.newBuilder()
+                    .maximumSize(2_000)
+                    .expireAfterWrite(Duration.ofMinutes(30))
+                    .<String, RetrievalResult>build()
+                    .asMap();
+
 
     /** 工具调用上限的统一提示语 */
     private static final String TOOL_LIMIT_MESSAGE =
@@ -90,7 +107,7 @@ public class AgentTools {
         });
     }
 
-    /**
+    /*
      * 工具2: 读取文件
      */
 //    @Tool("读取指定路径的完整文件内容。当需要查看完整代码时使用。")
@@ -253,7 +270,7 @@ public class AgentTools {
             for (String d : directDeps) {
                 transitive.addAll(knowledgeGraphService.getProjectDependents(d));
             }
-            transitive.removeAll(directDeps);
+            directDeps.forEach(transitive::remove);
             transitive.remove(projectName);
             if (!transitive.isEmpty()) {
                 sb.append("\n传递影响（间接依赖）:\n");
@@ -332,36 +349,25 @@ public class AgentTools {
 
     /**
      * 清空引用缓存（每轮对话开始前调用）。
-     * 无参版本保留作为兜底，但建议尽量使用带 sessionId 的版本。
      */
     public void clearCitationCache() {
-        sessionCitationCaches.clear();
+        citationCache.clear();
     }
 
     /**
      * 从检索结果列表收集引用 ID，同时填充缓存，返回 {@code [ref:id1,id2]} 标记。
-     * 这里通过 ToolCallGuard 获取当前的 sessionId，确保数据存在对应的会话桶里。
      *
      * @param results 检索结果列表，可为空
      * @return 形如 "\n[ref:abc,def]" 的标记；无结果时返回空串
      */
-    private String buildRefTag(java.util.List<? extends RetrievalResult> results) {
+    private String buildRefTag(List<? extends RetrievalResult> results) {
         if (results == null || results.isEmpty()) return "";
-
-        // ★ 核心：从当前线程上下文中获取 sessionId
-        String sessionId = ToolCallGuard.getCurrentSession();
-        if (sessionId == null) {
-            sessionId = "default";
-        }
-
-        // 获取当前会话对应的引用缓存
-        java.util.Map<String, RetrievalResult> cache = getCitationCache(sessionId);
 
         Set<String> ids = new LinkedHashSet<>();
         for (RetrievalResult r : results) {
             String id = r.getSourceId();
             if (id != null && !id.isBlank()) {
-                cache.putIfAbsent(id, r);
+                citationCache.putIfAbsent(id, r);
                 ids.add(id);
             }
         }
@@ -421,14 +427,4 @@ public class AgentTools {
         return buildRefTag(results);
     }
 
-    public Map<String, RetrievalResult> getCitationCache(String sessionId) {
-        if (sessionId == null) sessionId = "default";
-        return sessionCitationCaches.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
-    }
-
-    public void clearCitationCache(String sessionId) {
-        if (sessionId != null) {
-            sessionCitationCaches.remove(sessionId);
-        }
-    }
 }

@@ -50,7 +50,8 @@ public class InternalApiController {
         List<Map<String, Object>> result = new ArrayList<>();
         for (RetrievedClause c : clauses) {
             // ★ 关键：写入缓存。AgentTools 的缓存是供主流程提取用的，
-            // 这里借用当前 HTTP 请求的线程，把数据放进去。
+            // 这里借用当前 HTTP 请求的线程，把数据放进去（全局表，无需 sessionId）。
+            agentTools.getCitationCache().put(c.getSourceId(), c);
 
             Map<String, Object> map = new HashMap<>();
             map.put("refId", c.getSourceId());

@@ -1,14 +1,15 @@
 package com.zlh.aiagent.controller.law;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.service.law.LawRetrievalService;
-import io.milvus.client.MilvusServiceClient;
-import io.milvus.grpc.QueryResults;
-import io.milvus.param.R;
-import io.milvus.param.dml.QueryParam;
-import io.milvus.response.QueryResultsWrapper;
+import io.milvus.v2.client.MilvusClientV2;
+import io.milvus.v2.service.vector.request.QueryReq;
+import io.milvus.v2.service.vector.response.QueryResp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -22,9 +23,29 @@ public class LawSearchController {
     private LawRetrievalService lawRetrievalService;
 
     @Autowired
-    private MilvusServiceClient milvusClient;
+    private MilvusClientV2 milvusClient;
 
-    private static final String COLLECTION = "law_contract_kb";
+    /**
+     * 集合名：必须与生产检索链路（lawCaseEmbeddingStore）一致。
+     *
+     * <p>旧代码写死 "law_contract_kb"，而检索用的是 {@code zlh.milvus.collection}
+     * （默认 law_case_kb），两者不是同一个集合，导致详情页永远查不到数据。</p>
+     */
+    @Value("${zlh.milvus.collection:law_case_kb}")
+    private String collectionName;
+
+    /**
+     * LangChain4j 的 Milvus store 把元数据整体写进一个 JSON 字段（metadataFieldName，默认 "metadata"），
+     * 正文写在 text 字段。因此：
+     * <ul>
+     *   <li>过滤必须走 JSON 路径：{@code metadata["lawName"] == "..."}，而不是顶层 {@code lawName == "..."}；</li>
+     *   <li>出参只能取 {@code text} + {@code metadata} 两个真实列，再在应用层解析 JSON。</li>
+     * </ul>
+     */
+    private static final String METADATA_FIELD = "metadata";
+    private static final String TEXT_FIELD = "text";
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /** 中文数字 → 阿拉伯数字，用于按条号排序 */
     private static final Map<Character, Integer> CN_NUM = Map.of(
@@ -74,25 +95,30 @@ public class LawSearchController {
     @GetMapping("/detail")
     public Map<String, Object> detail(@RequestParam String lawName,
                                       @RequestParam(required = false) String articleNo) {
-        // 1. 从 Milvus 按 lawName 精确过滤，拿所有条款
-        QueryParam param = QueryParam.newBuilder()
-                .withCollectionName(COLLECTION)
-                .withExpr(String.format("lawName == \"%s\"", escape(lawName)))
-                .withOutFields(List.of("lawName", "articleNo", "content", "chapter",
-                        "validityStatus", "effectiveDate", "effectiveDateType",
-                        "documentType", "practiceArea"))
-                .withLimit(2000L)
-                .build();
-
-        R<QueryResults> result = milvusClient.query(param);
-        if (result.getStatus() != 0) {
-            log.error("Milvus 查询失败: {}", result.getMessage());
-            return Map.of("success", false, "message", "查询失败: " + result.getMessage());
+        if (lawName == null || lawName.isBlank()) {
+            return Map.of("success", false, "message", "缺少法律名称");
         }
 
-        QueryResultsWrapper wrapper = new QueryResultsWrapper(result.getData());
-        List<QueryResultsWrapper.RowRecord> rows = wrapper.getRowRecords();
+        // 1. 主路径：按 LangChain4j 写入的 JSON 字段过滤 metadata["lawName"] == "..."
+        boolean metadataMode = true;
+        QueryResp resp;
+        try {
+            resp = queryByMetadataField(lawName);
+        } catch (Exception e) {
+            log.warn("[法条详情] metadata 路径过滤失败，回退顶层字段: collection={}, msg={}",
+                    collectionName, e.getMessage());
+            metadataMode = false;
+            try {
+                resp = queryByFlatColumns(lawName);
+            } catch (Exception e2) {
+                log.error("[法条详情] Milvus 查询失败: collection={}, lawName={}, msg={}",
+                        collectionName, lawName, e2.getMessage());
+                return Map.of("success", false,
+                        "message", "查询失败[" + collectionName + "]: " + e2.getMessage());
+            }
+        }
 
+        List<QueryResp.QueryResult> rows = resp == null ? null : resp.getQueryResults();
         if (rows == null || rows.isEmpty()) {
             return Map.of("success", false, "message", "未找到该法律的条款");
         }
@@ -105,43 +131,113 @@ public class LawSearchController {
         String practiceArea = null;
         String resolvedLawName = lawName;
 
-        for (QueryResultsWrapper.RowRecord row : rows) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            String aNo = getString(row, "articleNo");
-            String content = getString(row, "content");
-            String chapter = getString(row, "chapter");
+        for (QueryResp.QueryResult row : rows) {
+            Map<String, Object> entity = row == null ? null : row.getEntity();
+            if (entity == null || entity.isEmpty()) {
+                continue;
+            }
+            // metadata 是 JSON 字段，SDK 回传的是 gson JsonObject；兜底模式下则是顶层标量列
+            Map<String, Object> meta = metadataMode
+                    ? asMap(entity.get(METADATA_FIELD))
+                    : flatRow(entity);
+            String aNo = str(meta.get("articleNo"));
+            String content = metadataMode ? str(entity.get(TEXT_FIELD)) : str(entity.get("content"));
 
+            Map<String, Object> item = new LinkedHashMap<>();
             item.put("articleNo", aNo);
-            item.put("chapter", chapter);
+            item.put("chapter", str(meta.get("chapter")));
             item.put("content", content);
             item.put("anchorId", anchorOf(aNo));
             articles.add(item);
 
-            if (validityStatus == null) validityStatus = getString(row, "validityStatus");
-            if (effectiveDate == null) effectiveDate = getString(row, "effectiveDate");
-            if (documentType == null) documentType = getString(row, "documentType");
-            if (practiceArea == null) practiceArea = getString(row, "practiceArea");
-            String ln = getString(row, "lawName");
+            if (validityStatus == null) validityStatus = str(meta.get("validityStatus"));
+            if (effectiveDate == null) effectiveDate = str(meta.get("effectiveDate"));
+            if (documentType == null) documentType = str(meta.get("documentType"));
+            if (practiceArea == null) practiceArea = str(meta.get("practiceArea"));
+            String ln = str(meta.get("lawName"));
             if (ln != null && !ln.isBlank()) resolvedLawName = ln;
+        }
+
+        if (articles.isEmpty()) {
+            return Map.of("success", false, "message", "未找到该法律的条款");
         }
 
         // 3. 按条号中文数字排序（第八十二条 → 82）
         articles.sort(Comparator.comparingInt(a -> articleNumber((String) a.get("articleNo"))));
 
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("success", true);
-        resp.put("lawName", resolvedLawName);
-        resp.put("validityStatus", validityStatus);
-        resp.put("effectiveDate", effectiveDate);
-        resp.put("documentType", documentType);
-        resp.put("practiceArea", practiceArea);
-        resp.put("articles", articles);
-        resp.put("targetArticleNo", articleNo);
-        return resp;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("lawName", resolvedLawName);
+        result.put("validityStatus", validityStatus);
+        result.put("effectiveDate", effectiveDate);
+        result.put("documentType", documentType);
+        result.put("practiceArea", practiceArea);
+        result.put("articles", articles);
+        result.put("targetArticleNo", articleNo);
+        return result;
     }
 
-    private static String getString(QueryResultsWrapper.RowRecord row, String field) {
-        Object v = row.get(field);
+    // ==================== 查询封装 ====================
+
+    /** metadata 是 JSON 字段，用 JSON 路径过滤；出参只取真实存在的 text / metadata 两列 */
+    private QueryResp queryByMetadataField(String lawName) {
+        QueryReq param = QueryReq.builder()
+                .collectionName(collectionName)
+                .filter(String.format("%s[\"lawName\"] == \"%s\"", METADATA_FIELD, escape(lawName)))
+                .outputFields(List.of(TEXT_FIELD, METADATA_FIELD))
+                .limit(2000L)
+                .build();
+        return milvusClient.query(param);
+    }
+
+    /** 兜底：法名是顶层标量列的旧表结构 */
+    private QueryResp queryByFlatColumns(String lawName) {
+        QueryReq param = QueryReq.builder()
+                .collectionName(collectionName)
+                .filter(String.format("lawName == \"%s\"", escape(lawName)))
+                .outputFields(List.of("lawName", "articleNo", "content", "chapter",
+                        "validityStatus", "effectiveDate", "effectiveDateType",
+                        "documentType", "practiceArea"))
+                .limit(2000L)
+                .build();
+        return milvusClient.query(param);
+    }
+
+    // ==================== 行记录解析 ====================
+
+    /** 把 metadata 列的结果对象统一成 Map：兼容 Map 与 JSON 字符串（gson JsonObject 等） */
+    private static Map<String, Object> asMap(Object o) {
+        if (o == null) {
+            return Map.of();
+        }
+        if (o instanceof Map<?, ?> mm) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            mm.forEach((k, v) -> r.put(String.valueOf(k), v));
+            return r;
+        }
+        try {
+            return MAPPER.readValue(o.toString(), new TypeReference<Map<String, Object>>() {
+            });
+        } catch (Exception e) {
+            log.warn("[法条详情] metadata 解析失败: {}", o, e);
+            return Map.of();
+        }
+    }
+
+    /** 兜底模式下，把顶层标量列拼成 Map */
+    private static Map<String, Object> flatRow(Map<String, Object> row) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String k : List.of("lawName", "articleNo", "chapter", "validityStatus",
+                "effectiveDate", "effectiveDateType", "documentType", "practiceArea")) {
+            Object v = row.get(k);
+            if (v != null) {
+                m.put(k, v);
+            }
+        }
+        return m;
+    }
+
+    private static String str(Object v) {
         return v == null ? null : v.toString();
     }
 

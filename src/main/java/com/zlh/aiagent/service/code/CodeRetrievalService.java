@@ -10,16 +10,13 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
-import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.filter.Filter;
 import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.milvus.client.MilvusServiceClient;
-import io.milvus.grpc.GetCollectionStatisticsResponse;
-import io.milvus.param.R;
-import io.milvus.param.collection.GetCollectionStatisticsParam;
-import io.milvus.v2.service.vector.response.SearchResp;
+import io.milvus.v2.client.MilvusClientV2;
+import io.milvus.v2.service.collection.request.GetCollectionStatsReq;
+import io.milvus.v2.service.collection.response.GetCollectionStatsResp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -56,7 +53,7 @@ public class CodeRetrievalService {
     private EmbeddingModel embeddingModel;
 
     @Autowired
-    private MilvusServiceClient milvusClient;
+    private MilvusClientV2 milvusClient;
 
     @Autowired
     private HybridSearchService hybridSearchService;
@@ -416,19 +413,18 @@ public class CodeRetrievalService {
      */
     public long getCollectionCount() {
         try {
-            GetCollectionStatisticsParam param = GetCollectionStatisticsParam.newBuilder()
-                    .withCollectionName(collectionName)
+            GetCollectionStatsReq req = GetCollectionStatsReq.builder()
+                    .collectionName(collectionName)
                     .build();
-            R<GetCollectionStatisticsResponse> response = milvusClient.getCollectionStatistics(param);
-
-            if (response.getStatus() == 0) {
-                return response.getData().getStatsCount();
-            }
+            GetCollectionStatsResp resp = milvusClient.getCollectionStats(req);
+            Long count = resp.getNumOfEntities();
+            return count == null ? -1L : count;
         } catch (Exception e) {
-            log.error("获取记录总数失败", e);
+            log.error("[CodeRetrieval] 获取集合 {} 记录总数失败", collectionName, e);
+            return -1L;
         }
-        return -1;
     }
+
 
     /**
      * 运行时探测 embedding 维度（双重检查锁，只探测一次）。

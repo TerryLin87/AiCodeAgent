@@ -7,6 +7,7 @@ import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 import com.zlh.aiagent.enums.AgentStatus;
 import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.*;
+import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.model.DeepSeekStreamingChatModel;
 import com.zlh.aiagent.service.code.SelfEvaluationService;
@@ -472,7 +473,7 @@ public class CodeAgentLoopService {
         }
     }
 
-    private List<Citation> extractCitations(String sessionId, String content) {
+    public List<Citation> extractCitations(String sessionId, String content) {
         if (content == null || content.isBlank()) return List.of();
         Set<String> ids = new LinkedHashSet<>();
         Matcher m = Pattern.compile("\\[ref:([^\\]]+)\\]").matcher(content);
@@ -483,7 +484,7 @@ public class CodeAgentLoopService {
             }
         }
         // ★ 修改：传入 sessionId 获取当前会话的缓存
-        Map<String, RetrievalResult> cache = agentTools.getCitationCache(sessionId);
+        Map<String, RetrievalResult> cache = agentTools.getCitationCache();
         List<Citation> citations = new ArrayList<>();
         for (String id : ids) {
             RetrievalResult r = cache.get(id);
@@ -503,9 +504,9 @@ public class CodeAgentLoopService {
         if (answer == null || answer.isBlank()) return answer;
 
         // ★ 修改：传入 sessionId 获取当前会话的合法法名白名单
-        Set<String> validLaws = agentTools.getCitationCache(sessionId).values().stream()
+        Set<String> validLaws = agentTools.getCitationCache().values().stream()
                 .map(r -> r.getMetadata("lawName"))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         if (validLaws.isEmpty()) {
@@ -614,13 +615,39 @@ public class CodeAgentLoopService {
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
         resetToolsForSession(sessionId);
-        agentTools.clearCitationCache(sessionId);
+        agentTools.clearCitationCache();
         StringBuilder fullText = new StringBuilder();
 
         try {
             ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, callback);
 
-            // 命中子Agent直接逐字输出
+            // 命中子Agent：真流式执行（子 Agent 内部逐 token 下发）
+            if (prep.streamSubAgent != null) {
+                AgentSession session = prep.session;
+                try {
+                    String subContent = prep.streamSubAgent.executeStream(
+                            prep.streamTask, new HashMap<>(), callback);
+                    if (cancelToken != null && cancelToken.isCancelled()) {
+                        throw new CancellationToken.CancelledException("请求已取消");
+                    }
+                    String finalContent = subContent == null ? "" : subContent;
+                    // 写记忆（短期 + 长期），与同步路径保持一致
+                    session.getChatMemory().add(UserMessage.from(userMessage));
+                    session.getChatMemory().add(AiMessage.from(finalContent));
+                    longTermMemoryService.storeMemory(sessionId, "user", userMessage);
+                    longTermMemoryService.storeMemory(sessionId, "assistant", finalContent);
+                    sessionManager.replaceSessionMemory(sessionId, session.getMessages());
+                    callback.onDone(finalContent);
+                } catch (CancellationToken.CancelledException ce) {
+                    throw ce;
+                } catch (Exception e) {
+                    log.error("子Agent流式执行失败", e);
+                    callback.onError(e);
+                }
+                return;
+            }
+
+            // 命中子Agent但无流式实现：逐字回放同步结果
             if (prep.subAgentResult != null) {
                 String subContent = prep.subAgentResult;
                 for (char c : subContent.toCharArray()) {
@@ -665,10 +692,11 @@ public class CodeAgentLoopService {
                                 buffer.delete(0, lastOpenBracket);
                             }
                         } else {
-                            // 标签闭合了，或者根本没有标签，直接推给前端
-                            // 但是如果有闭合的标签，我们要把它删掉再推（或者留给前端）
-                            String toSend = buffer.toString();
-                            callback.onToken(toSend);
+                            // 标签闭合或没有标签：剥离 [ref:...] 标记后再推给前端
+                            String toSend = buffer.toString().replaceAll("\\[ref:[^\\]]*\\]", "");
+                            if (!toSend.isEmpty()) {
+                                callback.onToken(toSend);
+                            }
                             buffer.setLength(0); // 清空 buffer
                         }
                     })
@@ -951,7 +979,9 @@ public class CodeAgentLoopService {
     private static class ExecutionPrepResult {
         AgentSession session;
         String finalUserMessage;
-        String subAgentResult; // 非空表示命中子Agent直接返回
+        String subAgentResult; // 非空表示命中子Agent直接返回（同步结果，逐字回放）
+        ISubAgent streamSubAgent; // 非空表示命中子Agent且走真流式执行
+        String streamTask;        // 真流式执行的子任务文本
     }
 
     /**
@@ -1032,6 +1062,17 @@ public class CodeAgentLoopService {
             for (IIntentHandler handler : intentHandlers) {
                 if (handler.matches(finalUserMessage)) {
                     log.info("意图命中: handler={}", handler.getName());
+
+                    // 流式场景：若该意图声明了承接的子 Agent，则交给外层真流式执行（逐 token 下发）
+                    if (streamCallback != null) {
+                        ISubAgent streamAgent = handler.getStreamSubAgent(finalUserMessage);
+                        if (streamAgent != null) {
+                            result.streamSubAgent = streamAgent;
+                            result.streamTask = finalUserMessage;
+                            return result;
+                        }
+                    }
+
                     CommonIntentResult handlerResult = handler.handle(sessionId, finalUserMessage, handlerContext);
                     if (handlerResult.isHandled()) {
                         String content = handlerResult.getContent();

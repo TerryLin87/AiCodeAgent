@@ -44,4 +44,13 @@ public class LegalConsultationIntentHandler implements IIntentHandler {
         }
         return CommonIntentResult.reply(result.getContent());
     }
+
+    /**
+     * 流式场景：直接把法务咨询子 Agent 交给外层做真流式执行，
+     * 由它逐 token 下发并登记引用。
+     */
+    @Override
+    public ISubAgent getStreamSubAgent(String message) {
+        return legalConsultationSubAgent;
+    }
 }

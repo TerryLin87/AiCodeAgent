@@ -38,6 +38,18 @@ public class Citation {
     /** 相似度分数 */
     private Double score;
 
+    /** 法律名称，如 "中华人民共和国劳动合同法"（法条领域） */
+    private String lawName;
+
+    /** 条文编号，如 "第八十二条"（法条领域） */
+    private String articleNo;
+
+    /** 引用跳转地址：优先本地详情页路径，其次原文链接（法条领域） */
+    private String url;
+
+    /** 效力状态：现行有效 / 已修订 / 已废止（法条领域） */
+    private String validityStatus;
+
     /**
      * 从 RetrievalResult 构造 Citation。
      * 通用方法，不依赖具体领域的 key。
@@ -57,9 +69,22 @@ public class Citation {
                 .type(r.getCategory() != null ? r.getCategory() : "unknown")
                 .filePath(r.getMetadata("filePath"))
                 .source(r.getSource())
+                .url(firstNonBlank(r.getMetadata("sourceUrl"), r.getMetadata("filePath"), r.getSource()))
+                .lawName(r.getMetadata("lawName"))
+                .articleNo(r.getMetadata("articleNo"))
+                .validityStatus(r.getMetadata("validityStatus"))
                 .snippet(snippet)
                 .score(r.getScore())
                 .build();
+    }
+
+    /** 依次返回第一个非空白字符串，全为空时返回 null */
+    private static String firstNonBlank(String... values) {
+        if (values == null) return null;
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v;
+        }
+        return null;
     }
 
     private static String buildTitle(RetrievalResult r) {

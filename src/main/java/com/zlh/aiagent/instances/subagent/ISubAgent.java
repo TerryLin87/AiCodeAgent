@@ -1,6 +1,7 @@
 package com.zlh.aiagent.instances.subagent;
 
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
+import com.zlh.aiagent.instances.IAgentStreamCallback;
 
 import java.util.Collections;
 import java.util.List;
@@ -14,6 +15,21 @@ public interface ISubAgent {
      * @return 子任务执行结果
      */
     SubAgentResult execute(String task, Map<String, Object> context);
+
+    /**
+     * 流式执行子任务（可选）。
+     *
+     * <p>默认实现退化为同步执行 + 一次性回调；有真实流式需求的子 Agent 覆写本方法，
+     * 通过 {@code callback.onToken} 逐块下发增量。返回值为完整文本，
+     * 调用方负责在结束后自行发送 {@code onDone}。</p>
+     */
+    default String executeStream(String task, Map<String, Object> context,
+                                 IAgentStreamCallback callback) {
+        SubAgentResult r = execute(task, context);
+        String content = (r != null && r.isSuccess() && r.getContent() != null) ? r.getContent() : "";
+        if (!content.isEmpty()) callback.onToken(content);
+        return content;
+    }
 
     /**
      * 子 Agent 唯一名称
