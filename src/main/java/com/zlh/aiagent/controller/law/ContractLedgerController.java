@@ -1,7 +1,9 @@
 package com.zlh.aiagent.controller.law;
 
 import com.zlh.aiagent.data.entity.law.ContractInfo;
+import com.zlh.aiagent.data.entity.law.RiskItem;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
+import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -24,6 +26,26 @@ public class ContractLedgerController {
 
     @Autowired
     private ContractInfoRepository repo;
+
+    @Autowired
+    private RiskItemRepository riskItemRepository;
+
+    /**
+     * 某次审查的结构化风险清单（高风险在前）。
+     *
+     * <p>供台账回看时渲染"风险卡片"并定位合同原文；实时审查时风险列表也会随 result 事件下发。</p>
+     */
+    @GetMapping("/{id}/risks")
+    public Map<String, Object> risks(@PathVariable Long id) {
+        List<RiskItem> list = riskItemRepository.findByContractIdOrderByRiskLevelAscIdAsc(id);
+        Map<String, Object> m = new HashMap<>();
+        m.put("total", list.size());
+        m.put("high", list.stream().filter(r -> "HIGH".equals(r.getRiskLevel())).count());
+        m.put("medium", list.stream().filter(r -> "MEDIUM".equals(r.getRiskLevel())).count());
+        m.put("low", list.stream().filter(r -> "LOW".equals(r.getRiskLevel())).count());
+        m.put("list", list);
+        return m;
+    }
 
     /**
      * 合同台账分页查询。

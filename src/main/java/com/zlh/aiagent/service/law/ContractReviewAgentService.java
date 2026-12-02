@@ -3,8 +3,11 @@ package com.zlh.aiagent.service.law;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.zlh.aiagent.data.entity.law.ContractInfo;
+import com.zlh.aiagent.data.entity.law.RiskItem;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
+import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.model.DeepSeekModel;
+import com.zlh.aiagent.utils.RiskReportParser;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -15,7 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -28,6 +33,9 @@ public class ContractReviewAgentService {
 
     @Autowired
     private ContractInfoRepository contractInfoRepository;
+
+    @Autowired
+    private RiskItemRepository riskItemRepository;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final String agentMcpBaseUrl = "http://localhost:8082/api/contract";
@@ -48,7 +56,7 @@ public class ContractReviewAgentService {
 
     /**
      * 流式合同审查接口（SSE）。
-     * result 事件里带 token，前端可以直接展示。
+     * result 事件里带 token 与结构化风险列表，前端可以直接展示。
      */
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
         new Thread(() -> {
@@ -67,6 +75,8 @@ public class ContractReviewAgentService {
                 payload.put("promptTokens", result.promptTokens);
                 payload.put("completionTokens", result.completionTokens);
                 payload.put("totalTokens", result.promptTokens + result.completionTokens);
+                // ★ 结构化风险清单：前端可直接渲染风险卡片、定位合同原文
+                payload.put("risks", result.risks);
 
                 emitter.send(SseEmitter.event().name("result").data(payload));
                 emitter.complete();
@@ -177,7 +187,14 @@ public class ContractReviewAgentService {
 
         // ==================== 组装最终结果 ====================
         progressCallback.accept("双层审查完成，正在生成最终红绿灯报告...");
-        String reviewContent = formatFinalReport(playbookRisks, auditRisks);
+        String playbookNorm = normalizeRiskBlocks(playbookRisks, "风险点");
+        String auditNorm = normalizeRiskBlocks(auditRisks, "额外风险");
+        String reviewContent = formatFinalReport(playbookNorm, auditNorm);
+
+        // ★ 结构化风险：从归一后的 Markdown 解析，作为风险清单落库并随流式结果下发
+        List<RiskItem> risks = new ArrayList<>();
+        risks.addAll(RiskReportParser.parse(playbookNorm, "风险点", "playbook"));
+        risks.addAll(RiskReportParser.parse(auditNorm, "额外风险", "audit"));
 
         String baseName = filePath;
         int dotIdx = filePath.lastIndexOf('.');
@@ -187,25 +204,25 @@ public class ContractReviewAgentService {
         String fileName = baseName + "_审查报告_" + timestamp + ".docx";
 
         // 落库（内部有第三次 doChat，会继续累加到 tokenAcc）
-        extractAndSaveContractInfo(filePath, contractText,fileName, tokenAcc);
+        ContractInfo info = extractAndSaveContractInfo(filePath, contractText, fileName, tokenAcc);
+        saveRiskItems(info, filePath, risks);
 
         // 4. 导出 Word
         restTemplate.postForObject(
                 agentMcpBaseUrl + "/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
 
-        log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}",
-                filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1]);
+        log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}, 风险项={}",
+                filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1], risks.size());
 
-        return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1]);
+        return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1], risks);
     }
 
     /**
-     * 将两次独立审查的结果拼装成最终的稳定格式
+     * 将两次独立审查的结果拼装成最终的稳定格式。
+     *
+     * <p>入参需为已 normalize 的文本（含 #### 标题与等级标记）。</p>
      */
     private String formatFinalReport(String playbookRisks, String auditRisks) {
-        playbookRisks = normalizeRiskBlocks(playbookRisks, "风险点");
-        auditRisks = normalizeRiskBlocks(auditRisks, "额外风险");
-
         int playbookCount = countBlocks(playbookRisks, "#### 风险点：");
         int auditCount = countBlocks(auditRisks, "#### 额外风险：");
 
@@ -276,8 +293,10 @@ public class ContractReviewAgentService {
      *
      * <p>tokenAcc 是流水线共享的累加器，这里第三次大模型调用（要素提取）也会往里累加，
      * 保证落库的 token 覆盖三轮调用。</p>
+     *
+     * @return 落库后的 ContractInfo（含自增 id，供风险项关联）；失败返回 null
      */
-    private void extractAndSaveContractInfo(String filePath, String contractText,String reportFileName, int[] tokenAcc) {
+    private ContractInfo extractAndSaveContractInfo(String filePath, String contractText, String reportFileName, int[] tokenAcc) {
         try {
             String promptTemplate = """
                 请从以下合同文本中提取核心商业要素。严格输出纯 JSON，不要输出任何解释或 Markdown 标记。
@@ -322,12 +341,38 @@ public class ContractReviewAgentService {
 
             info.setReportFileName(reportFileName);
 
-            contractInfoRepository.save(info);
+            ContractInfo saved = contractInfoRepository.save(info);
             log.info("成功提取并保存合同要素：甲方={}, 金额={}, tokens(in/out/total)={}/{}/{}",
-                    info.getPartyA(), info.getContractAmount(),
-                    info.getPromptTokens(), info.getCompletionTokens(), info.getTotalTokens());
+                    saved.getPartyA(), saved.getContractAmount(),
+                    saved.getPromptTokens(), saved.getCompletionTokens(), saved.getTotalTokens());
+            return saved;
         } catch (Exception e) {
             log.error("提取合同要素失败，不影响主流程", e);
+            return null;
+        }
+    }
+
+    /**
+     * 结构化风险落库：关联到本次审查记录，供台账回看与前端定位。
+     *
+     * <p>落库失败只记日志，不影响审查主流程。</p>
+     */
+    private void saveRiskItems(ContractInfo info, String filePath, List<RiskItem> risks) {
+        if (info == null || info.getId() == null || risks == null || risks.isEmpty()) {
+            return;
+        }
+        try {
+            riskItemRepository.deleteByContractId(info.getId());
+            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            for (RiskItem r : risks) {
+                r.setContractId(info.getId());
+                r.setFilePath(filePath);
+                r.setCreateTime(now);
+            }
+            riskItemRepository.saveAll(risks);
+            log.info("结构化风险落库完成: contractId={}, count={}", info.getId(), risks.size());
+        } catch (Exception e) {
+            log.error("结构化风险落库失败，不影响主流程", e);
         }
     }
 
@@ -352,19 +397,21 @@ public class ContractReviewAgentService {
     }
 
     /**
-     * 流水线结果：一次性把文件名、正文、token 三个信息带回来。
+     * 流水线结果：一次性把文件名、正文、token、结构化风险四个信息带回来。
      */
     private static class ReviewPipelineResult {
         final String fileName;
         final String content;
         final int promptTokens;
         final int completionTokens;
+        final List<RiskItem> risks;
 
-        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens) {
+        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens, List<RiskItem> risks) {
             this.fileName = fileName;
             this.content = content;
             this.promptTokens = promptTokens;
             this.completionTokens = completionTokens;
+            this.risks = risks;
         }
     }
 }

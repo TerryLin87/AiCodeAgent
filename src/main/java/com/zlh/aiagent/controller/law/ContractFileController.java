@@ -121,6 +121,30 @@ public class ContractFileController {
     }
 
     /**
+     * 读取合同全文：供前端渲染原文，并在点风险项时定位、高亮命中片段。
+     *
+     * <p>透传 agentmcp 的 /api/contract/read；filePath 为 /upload 返回的 storedName。</p>
+     */
+    @GetMapping("/text")
+    public Map<String, Object> text(@RequestParam String filePath) {
+        if (filePath == null || filePath.isBlank()) {
+            return Map.of("success", false, "message", "filePath 不能为空");
+        }
+        try {
+            String content = restTemplate.postForObject(
+                    agentMcpBaseUrl + "/api/contract/read",
+                    Map.of("relativePath", filePath), String.class);
+            if (content == null || content.startsWith("文件不存在")) {
+                return Map.of("success", false, "message", "读取合同失败");
+            }
+            return Map.of("success", true, "filePath", filePath, "content", content);
+        } catch (Exception e) {
+            log.error("读取合同全文失败: {}", filePath, e);
+            return Map.of("success", false, "message", e.getMessage());
+        }
+    }
+
+    /**
      * SSE 流式审查。
      *
      * <p>filePath 是 /upload 返回的 storedName（原始名 + 时间戳），
