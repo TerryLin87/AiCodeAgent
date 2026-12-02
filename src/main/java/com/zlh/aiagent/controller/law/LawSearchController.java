@@ -2,8 +2,10 @@ package com.zlh.aiagent.controller.law;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.service.law.LawRetrievalService;
+import com.zlh.aiagent.tools.AgentTools;
 import io.milvus.v2.client.MilvusClientV2;
 import io.milvus.v2.service.vector.request.QueryReq;
 import io.milvus.v2.service.vector.response.QueryResp;
@@ -21,6 +23,14 @@ public class LawSearchController {
 
     @Autowired
     private LawRetrievalService lawRetrievalService;
+
+    /**
+     * 引用缓存（sourceId -> RetrievalResult）持有者，与 InternalApiController#searchLaws
+     * 写入的是同一张全局表。用 sourceId 反查可拿到当初命中的原始法名/条号，
+     * 比前端从正文正则抠出的更精确（解决“简称 vs 全称”对不上）。
+     */
+    @Autowired
+    private AgentTools agentTools;
 
     @Autowired
     private MilvusClientV2 milvusClient;
@@ -89,14 +99,45 @@ public class LawSearchController {
     /**
      * 查法律全文 + 按条号排序的条款列表。
      *
-     * @param lawName   法律名称（精确匹配，如“中华人民共和国劳动合同法”）
-     * @param articleNo 可选，目标条号（如“第八十二条”），前端用来滚动定位
+     * <p><b>lawName 与 sourceId 二者至少给一个。</b>优先传 sourceId：前端从「法律依据」正文
+     * 正则抠出的法名常是简称（如“劳动合同法”），与 Milvus 里的《中华人民共和国劳动合同法》
+     * 对不上就会查不到；sourceId（即 Citation 的 refId / refIds[0]）能直接从引用缓存
+     * 换出当初命中的原始法名与条号。</p>
+     *
+     * @param lawName   法律名称（精确匹配，如“中华人民共和国劳动合同法”）；可缺省，由 sourceId 反查
+     * @param articleNo 可选，目标条号（如“第八十二条”），前端用来滚动定位；缺省时取 sourceId 对应条号
+     * @param sourceId  可选，引用 ID，优先级高于 lawName
      */
     @GetMapping("/detail")
-    public Map<String, Object> detail(@RequestParam String lawName,
-                                      @RequestParam(required = false) String articleNo) {
+    public Map<String, Object> detail(@RequestParam(required = false) String lawName,
+                                      @RequestParam(required = false) String articleNo,
+                                      @RequestParam(required = false) String sourceId) {
+
+        // 0. sourceId 反查引用缓存：拿到当初检索命中的原始法名/条号。
+        //    法名以缓存为准（解决简称/全称不一致）；缓存未命中（如 30 分钟 TTL 已过期）则回退入参。
+        boolean resolvedFromCache = false;
+        if (sourceId != null && !sourceId.isBlank()) {
+            RetrievalResult cached = agentTools.getCitationCache().get(sourceId);
+            if (cached != null) {
+                String cachedLawName = cached.getMetadata("lawName");
+                if (cachedLawName != null && !cachedLawName.isBlank()) {
+                    lawName = cachedLawName;
+                }
+                if (articleNo == null || articleNo.isBlank()) {
+                    articleNo = cached.getMetadata("articleNo");
+                }
+                resolvedFromCache = true;
+                log.info("[法条详情] sourceId={} 命中引用缓存: lawName={}, articleNo={}",
+                        sourceId, lawName, articleNo);
+            } else {
+                log.warn("[法条详情] sourceId 未命中引用缓存（可能已过期），回退入参: sourceId={}, lawName={}",
+                        sourceId, lawName);
+            }
+        }
+
         if (lawName == null || lawName.isBlank()) {
-            return Map.of("success", false, "message", "缺少法律名称");
+            return Map.of("success", false,
+                    "message", "缺少法律名称，且未能通过 sourceId 解析出法条（引用缓存可能已过期）");
         }
 
         // 1. 主路径：按 LangChain4j 写入的 JSON 字段过滤 metadata["lawName"] == "..."
@@ -174,6 +215,8 @@ public class LawSearchController {
         result.put("practiceArea", practiceArea);
         result.put("articles", articles);
         result.put("targetArticleNo", articleNo);
+        // 便于排查：法名/条号来自引用缓存（cache）还是入参（param）
+        result.put("resolvedFrom", resolvedFromCache ? "cache" : "param");
         return result;
     }
 

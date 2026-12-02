@@ -489,8 +489,12 @@ public class DeepSeekModel implements ChatModel {
         }
         root.put("max_tokens", callType.getMaxTokens());
 
+        // 温度按调用类型区分：聊天（MAIN_CHAT）保留 0.3 的措辞自然度；
+        // 合同审查（CONTRACT_REVIEW）压到 0，保证同一份合同多次审查结论一致（解决“同样的合同结果不同”）。
         double temperature = 0.3; // 默认值
-        if (callType == CallType.EVALUATION || callType == CallType.PLAN) {
+        if (callType == CallType.CONTRACT_REVIEW) {
+            temperature = 0.0; // 合同审查：可复现优先
+        } else if (callType == CallType.EVALUATION || callType == CallType.PLAN) {
             temperature = 0.1; // 极低温度，保证客观严谨
         }
 

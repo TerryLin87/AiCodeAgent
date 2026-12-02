@@ -11,6 +11,8 @@ public enum CallType {
     SUMMARY(10, 1024),
     EVALUATION(15, 2048),
     MAIN_CHAT(60, 16384),
+    // 合同审查：长上下文 + 必须可复现（温度 0），单独一档，不与聊天共用 MAIN_CHAT
+    CONTRACT_REVIEW(180, 16384),
     TOOL_CALL(30, 4096),
     PLAN(45, 4096);
 
