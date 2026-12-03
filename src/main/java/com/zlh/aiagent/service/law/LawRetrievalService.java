@@ -147,8 +147,9 @@ public class LawRetrievalService {
      * 根据问题检索相关法条
      */
     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
-//        double floor = (minScore != null) ? minScore : 0.4;
-        double floor = 0f;
+        // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
+        // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
+        double floor = (minScore != null) ? minScore : 0.4;
 
         String articleNo = extractArticleNo(query);
         String rawLawName = extractLawName(query);

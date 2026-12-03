@@ -26,4 +26,10 @@ public class ContractInfo {
     private Integer totalTokens;  //本次审查的总 token 总量
     private LocalDateTime reviewTime; // 审查时间
     private String reportFileName;  //审查报告文件名（用于台账下载）
+
+    /**
+     * 当次审查使用的 Playbook 规则集版本指纹。
+     * 用于判据版本化：同指纹下审查结论可复算，规则升版即换指纹。
+     */
+    private String playbookVersion;
 }

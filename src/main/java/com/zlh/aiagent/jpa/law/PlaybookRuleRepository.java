@@ -20,6 +20,17 @@ public interface PlaybookRuleRepository extends JpaRepository<PlaybookRule, Long
      */
     List<PlaybookRule> findByContractType(String contractType);
 
+    /**
+     * 按合同类型查询，并按稳定业务编号排序。
+     *
+     * <p>规则驱动的审查依赖“稳定的规则顺序”：同一版规则集下，
+     * 无论重复审查多少次，命中项的产出顺序都必须一致，故按 ruleKey 排序，
+     * 缺失 ruleKey 的旧数据退化为按 clauseType 排序。</p>
+     */
+    @Query("SELECT p FROM PlaybookRule p WHERE p.contractType = :contractType "
+            + "ORDER BY COALESCE(p.ruleKey, p.clauseType) ASC, p.id ASC")
+    List<PlaybookRule> findByContractTypeOrderByRuleKey(@Param("contractType") String contractType);
+
     /** 根据合同类型查询所有规则（按风险级别排序，高风险在前） */
     @Query("SELECT p FROM PlaybookRule p WHERE p.contractType = :contractType ORDER BY " +
             "CASE p.riskLevel WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 3 ELSE 4 END")
@@ -38,6 +49,13 @@ public interface PlaybookRuleRepository extends JpaRepository<PlaybookRule, Long
 
     /** 统计某类合同配置了多少条 Playbook 规则 */
     long countByContractType(String contractType);
+
+    /**
+     * 某类合同下已有的最大规则版本号。
+     * 用于“从范本学习/批量重建规则”时递增版本，实现判据版本化。
+     */
+    @Query("SELECT MAX(p.version) FROM PlaybookRule p WHERE p.contractType = :contractType")
+    Integer findMaxVersionByContractType(@Param("contractType") String contractType);
 
     /** 查询所有已配置的合同类型（去重） */
     @Query("SELECT DISTINCT p.contractType FROM PlaybookRule p")

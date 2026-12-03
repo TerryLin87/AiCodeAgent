@@ -29,7 +29,7 @@ public class RiskItem {
     /** 被审合同的文件名，方便按文件回看 */
     private String filePath;
 
-    /** 来源：playbook（Playbook 标准偏离）/ audit（合伙人盲审兜底） */
+    /** 来源：playbook（Playbook 标准偏离）/ compliance（法条合规轮） */
     private String source;
 
     /** 风险标题 */
@@ -60,6 +60,21 @@ public class RiskItem {
     /** 引用的法条 sourceId，逗号分隔，前端据此跳法条详情 */
     @Column(columnDefinition = "TEXT")
     private String refIds;
+
+    /**
+     * 命中的规则业务编号（仅 playbook 来源的第一轮有值）。
+     *
+     * <p>规则驱动审查下，风险条目的数量和顺序由规则库决定：命中哪条规则、
+     * 就产出哪个编号的风险项，模型不参与“报几条、报什么”的决策。</p>
+     */
+    private String ruleKey;
+
+    /**
+     * 当次审查使用的规则集版本指纹（合同类型 + 各规则 ruleKey:version:内容 的摘要）。
+     * 判据版本化：同指纹下重审可复算，改规则即换指纹，而不是回放旧记录。
+     */
+    @Column(length = 64)
+    private String ruleSetVersion;
 
     private LocalDateTime createTime;
 }

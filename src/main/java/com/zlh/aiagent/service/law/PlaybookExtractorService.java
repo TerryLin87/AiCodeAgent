@@ -88,6 +88,11 @@ public class PlaybookExtractorService {
             JSONArray array = JSON.parseArray(jsonStr);
             List<PlaybookRule> newRules = new ArrayList<>();
 
+            // 判据版本化：本次学习产出的规则在上一次版本基础上整体 +1；
+            // 规则内容一旦变化，规则集指纹即变化，历史审查结果仍可追溯到当时所用的版本。
+            Integer prevMaxVersion = playbookRuleRepository.findMaxVersionByContractType(contractType);
+            int learnedVersion = (prevMaxVersion == null ? 0 : prevMaxVersion) + 1;
+
             // 先清除该合同类型的旧规则（或根据业务做增量更新）
             List<PlaybookRule> oldRules = playbookRuleRepository.findByContractType(contractType);
             playbookRuleRepository.deleteAll(oldRules);
@@ -96,10 +101,14 @@ public class PlaybookExtractorService {
                 JSONObject obj = array.getJSONObject(i);
                 PlaybookRule rule = new PlaybookRule();
                 rule.setContractType(contractType);
-                rule.setClauseType(obj.getString("clauseType"));
+                String clauseType = obj.getString("clauseType");
+                rule.setClauseType(clauseType);
                 rule.setStandardText(obj.getString("standardText"));
                 rule.setRiskWarning(obj.getString("riskWarning"));
                 rule.setRiskLevel(obj.getString("riskLevel"));
+                // 稳定业务编号：规则驱动的审查据此逐条回填风险项，不随数据库自增 id 漂移
+                rule.setRuleKey(contractType + ":" + (clauseType == null ? "" : clauseType));
+                rule.setVersion(learnedVersion);
                 newRules.add(rule);
             }
 
