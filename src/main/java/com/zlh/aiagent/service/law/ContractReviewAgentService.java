@@ -19,17 +19,14 @@ import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -78,6 +75,14 @@ public class ContractReviewAgentService {
      * 报告中单列「法律合规风险」一节对外展示。</p>
      */
     private static final String COMPLIANCE_PREFIX = "合规风险";
+
+    /**
+     * 第三轮形式与量化核对轮的风险块前缀。
+     *
+     * <p>这一轮由 {@link DeterministicChecker} 纯代码判定、不经过模型，结论由输入文本唯一决定，
+     * 同一份合同重跑条数与内容逐字节一致；报告中单列「形式与量化核对」一节对外展示。</p>
+     */
+    private static final String DETERMINISTIC_PREFIX = "核对项";
 
     /**
      * 规则驱动的第一轮 prompt：对 Playbook 规则清单逐条判定，强制 JSON 输出。
@@ -213,8 +218,12 @@ public class ContractReviewAgentService {
 
         // 2. 切分条款
         progressCallback.accept("合同解析完毕，正在进行结构化切分...");
-        Map<String, String> clausesMap = restTemplate.postForObject(
-                agentMcpBaseUrl + "/split", Map.of("contractText", contractText), Map.class);
+        Map<String, String> clausesMap = restTemplate.exchange(
+                agentMcpBaseUrl + "/split",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("contractText", contractText)),
+                new ParameterizedTypeReference<Map<String, String>>() {}
+        ).getBody();
         StringBuilder clausesText = new StringBuilder();
         if (clausesMap != null) {
             clausesMap.forEach((type, text) -> clausesText.append("### ").append(type).append("\n").append(text).append("\n\n"));
@@ -284,7 +293,7 @@ public class ContractReviewAgentService {
                     if (!stillMissing.isEmpty()) {
                         StringBuilder mk = new StringBuilder();
                         for (PlaybookRule r : stillMissing) {
-                            if (mk.length() > 0) mk.append("、");
+                            if (!mk.isEmpty()) mk.append("、");
                             mk.append(PlaybookRuleReviewer.normalizeRuleKey(r));
                         }
                         undeterminedNote = "> 注：本次有 " + stillMissing.size()
@@ -353,6 +362,27 @@ public class ContractReviewAgentService {
             complianceRisks = raw2;
         }
 
+        // ==================== 第三轮：形式与量化核对（纯代码判定，不消耗 token） ====================
+        // 定位：把可由代码客观判定的“形式要件 / 量化条款”从模型手里收回。
+        // 命中即产出、结论由输入文本唯一决定——这一环的条数 / 标题 / 等级 100% 可复算。
+        // 注：形式要件（签章、日期）多位于全文尾部，故本轮回用全文 contractText，而非切分后的条款文本。
+        progressCallback.accept("第三轮核对：形式要件与量化条款校验...");
+        List<DeterministicChecker.Rule> detRules = DeterministicChecker.defaultRules();
+        String deterministicVersion = DeterministicChecker.fingerprint(detRules);
+        Map<String, List<RetrievedClause>> detRefsByRule = retrieveLawRefsByRule(detRules);
+        Map<String, String> detRefByRule = pickTopRefByRule(detRefsByRule);
+        if (agentTools != null) {
+            try {
+                agentTools.registerCitations(flattenLawRefs(detRefsByRule));
+            } catch (Exception e) {
+                log.warn("登记核对轮法条引用缓存失败: {}", e.getMessage());
+            }
+        }
+        List<DeterministicChecker.Finding> detFindings = DeterministicChecker.check(contractText, detRules);
+        String deterministicRisks = DeterministicChecker.toMarkdown(detFindings, detRefByRule);
+        log.info("[形式量化核对] 规则={}, 命中={}, 判据指纹={}",
+                detRules.size(), DeterministicChecker.hitCount(detFindings), deterministicVersion);
+
         // ==================== 组装最终结果 ====================
         progressCallback.accept("两轮审查完成，正在生成最终报告...");
         // 归一 + 跨轮去重：第一轮（Playbook 偏离）优先保留，第二轮同名的合规风险自动并入
@@ -364,8 +394,10 @@ public class ContractReviewAgentService {
         // ★ 合规轮硬校验：只保留能在本地法条清单里找到 [ref:xxx] 依据的条目；
         //   无依据（refIds 为空）一律剔除，报告正文、落库、下发三处都基于这份过滤后的文本，保证一致。
         String complianceValid = filterBlocksWithRef(complianceNorm, COMPLIANCE_PREFIX);
+        // 第三轮：代码判定结果轮内天然无重复，仅需与前面两轮做跨轮去重
+        String deterministicNorm = dedupeRiskBlocks(deterministicRisks, DETERMINISTIC_PREFIX, seenTitles);
 
-        String reviewContent = formatFinalReport(playbookNorm, complianceValid, undeterminedNote);
+        String reviewContent = formatFinalReport(playbookNorm, complianceValid, deterministicNorm, undeterminedNote);
 
         // ★ 结构化风险：第一轮全部保留；第二轮仅保留通过硬校验（有本地法条依据）的合规项
         List<RiskItem> risks = new ArrayList<>(playbookRiskItems);
@@ -379,6 +411,13 @@ public class ContractReviewAgentService {
             }
         } else {
             risks.addAll(RiskReportParser.parse(complianceValid, COMPLIANCE_PREFIX, "compliance"));
+        }
+        // 第三轮：代码判定项直接并入；与报告正文同样以“标题出现在去重后文本里”为准
+        Set<String> detValidTitles = validBlockTitles(deterministicNorm, DETERMINISTIC_PREFIX);
+        for (RiskItem it : DeterministicChecker.toRiskItems(detFindings, detRefByRule, deterministicVersion)) {
+            if (detValidTitles.contains(normKey(it.getTitle()))) {
+                risks.add(it);
+            }
         }
 
         String baseName = filePath;
@@ -509,15 +548,19 @@ public class ContractReviewAgentService {
      * <p>第二节 Playbook 偏离（第一轮），第三节法律合规风险（第二轮，仅含本地法条清单可支撑的条目）；
      * 入参均需为已 normalize、且合规部分已通过 {@link #filterBlocksWithRef} 过滤的文本。</p>
      */
-    private String formatFinalReport(String playbookRisks, String complianceRisks, String undeterminedNote) {
+    private String formatFinalReport(String playbookRisks, String complianceRisks,
+                                     String deterministicRisks, String undeterminedNote) {
         int playbookCount = countBlocks(playbookRisks, "#### 风险点：");
         int complianceCount = countBlocks(complianceRisks, "#### " + COMPLIANCE_PREFIX + "：");
+        int deterministicCount = countBlocks(deterministicRisks, "#### " + DETERMINISTIC_PREFIX + "：");
 
         StringBuilder sb = new StringBuilder();
         sb.append("## 一、审查结论\n\n");
-        sb.append("经审查，系统共发现 **").append(playbookCount + complianceCount).append("** 项风险：")
+        sb.append("经审查，系统共发现 **").append(playbookCount + complianceCount + deterministicCount)
+                .append("** 项风险：")
                 .append("偏离 Playbook 标准 **").append(playbookCount).append("** 项，")
-                .append("法律合规风险 **").append(complianceCount).append("** 项。\n\n");
+                .append("法律合规风险 **").append(complianceCount).append("** 项，")
+                .append("形式与量化问题 **").append(deterministicCount).append("** 项。\n\n");
         if (undeterminedNote != null && !undeterminedNote.isBlank()) {
             sb.append(undeterminedNote.trim()).append("\n\n");
         }
@@ -534,6 +577,13 @@ public class ContractReviewAgentService {
             sb.append("未发现法定合规风险。\n\n");
         } else {
             sb.append(complianceRisks.trim()).append("\n\n");
+        }
+
+        sb.append("## 四、形式与量化核对\n\n");
+        if (deterministicCount == 0) {
+            sb.append("合同形式要件与量化条款未发现问题。\n\n");
+        } else {
+            sb.append(deterministicRisks.trim()).append("\n\n");
         }
 
         sb.append("---\n*注：以上分析仅供参考，不构成正式法律意见。*\n");
@@ -589,6 +639,61 @@ public class ContractReviewAgentService {
                 log.warn("[合同审查] 法条定向检索失败 key={} msg={}", it.key, e.getMessage());
                 map.put(it.key, List.of());
             }
+        }
+        return map;
+    }
+
+    /**
+     * 第三轮：按确定性规则逐条定向检索本地法条。
+     *
+     * <p>与 {@code retrieveLawRefsByItem} 同构，区别只是判据换成 {@link DeterministicChecker} 的规则集；
+     * 命中项的“法律依据”取该规则检索结果的 Top1（见 {@link #pickTopRefByRule}），由代码选取而非模型决定。</p>
+     */
+    private Map<String, List<RetrievedClause>> retrieveLawRefsByRule(List<DeterministicChecker.Rule> rules) {
+        Map<String, List<RetrievedClause>> map = new LinkedHashMap<>();
+        if (rules == null) {
+            return map;
+        }
+        for (DeterministicChecker.Rule r : rules) {
+            try {
+                List<RetrievedClause> part =
+                        lawRetrievalService.searchClauses(r.lawQuery, COMPLIANCE_PER_ITEM_TOPK, LAW_REF_MIN_SCORE);
+                map.put(r.key, part == null ? List.of() : part);
+            } catch (Exception e) {
+                log.warn("[形式量化核对] 法条定向检索失败 key={} msg={}", r.key, e.getMessage());
+                map.put(r.key, List.of());
+            }
+        }
+        return map;
+    }
+
+    /** 每条规则取检索结果 Top1，渲染成“《法名》条号 [ref:id]”，作为该命中项的法律依据。 */
+    private Map<String, String> pickTopRefByRule(Map<String, List<RetrievedClause>> refsByRule) {
+        Map<String, String> map = new HashMap<>();
+        if (refsByRule == null) {
+            return map;
+        }
+        for (Map.Entry<String, List<RetrievedClause>> e : refsByRule.entrySet()) {
+            List<RetrievedClause> list = e.getValue();
+            if (list == null || list.isEmpty()) {
+                continue;
+            }
+            RetrievedClause c = list.get(0);
+            if (c == null || c.getSourceId() == null) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (c.getLawName() != null && !c.getLawName().isBlank()) {
+                sb.append(c.getLawName().trim()).append(" ");
+            }
+            if (c.getArticleNo() != null && !c.getArticleNo().isBlank()) {
+                sb.append(c.getArticleNo().trim());
+            }
+            String head = sb.toString().trim();
+            if (head.isEmpty()) {
+                continue;
+            }
+            map.put(e.getKey(), head + " [ref:" + c.getSourceId() + "]");
         }
         return map;
     }
@@ -748,11 +853,7 @@ public class ContractReviewAgentService {
             if (line.trim().startsWith(marker)) {
                 if (cur != null) blocks.add(cur.toString());
                 cur = new StringBuilder(line).append("\n");
-            } else if (cur != null) {
-                cur.append(line).append("\n");
-            } else {
-                preamble.append(line).append("\n");
-            }
+            } else Objects.requireNonNullElse(cur, preamble).append(line).append("\n");
         }
         if (cur != null) blocks.add(cur.toString());
 
@@ -795,11 +896,7 @@ public class ContractReviewAgentService {
             if (line.trim().startsWith(marker)) {
                 if (cur != null) blocks.add(cur.toString());
                 cur = new StringBuilder(line).append("\n");
-            } else if (cur != null) {
-                cur.append(line).append("\n");
-            } else {
-                preamble.append(line).append("\n");
-            }
+            } else Objects.requireNonNullElse(cur, preamble).append(line).append("\n");
         }
         if (cur != null) blocks.add(cur.toString());
 
@@ -820,7 +917,7 @@ public class ContractReviewAgentService {
     /** 去掉标题里的风险等级标记（【高风险】/（HIGH）等），只留风险名用于去重比较。 */
     private static String stripLevel(String title) {
         if (title == null) return "";
-        return title.replaceAll("[【\\[（(]\\s*(高|中|低)风险\\s*[】\\]）)]", "")
+        return title.replaceAll("[【\\[（(]\\s*([高中低])风险\\s*[】\\]）)]", "")
                 .replaceAll("[【\\[（(]\\s*(HIGH|MEDIUM|LOW)\\s*[】\\]）)]", "")
                 .trim();
     }
