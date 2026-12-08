@@ -1,0 +1,70 @@
+2026-11-29 00:00:28.019 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":22,"method":"ping"}
+2026-11-29 00:00:28.036 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:00:28.037 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:00:28.037 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":22,"result":{}}
+2026-11-29 00:00:58.027 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":23,"method":"ping"}
+2026-11-29 00:00:58.032 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:00:58.033 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:00:58.033 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":23,"result":{}}
+2026-11-29 00:01:28.019 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":24,"method":"ping"}
+2026-11-29 00:01:28.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:01:28.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:01:28.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":24,"result":{}}
+2026-11-29 00:01:58.029 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":25,"method":"ping"}
+2026-11-29 00:01:58.034 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:01:58.034 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:01:58.034 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":25,"result":{}}
+2026-11-29 00:02:28.018 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":26,"method":"ping"}
+2026-11-29 00:02:28.022 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:02:28.022 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:02:28.022 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":26,"result":{}}
+2026-11-29 00:02:58.019 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":27,"method":"ping"}
+2026-11-29 00:02:58.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:02:58.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:02:58.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":27,"result":{}}
+2026-11-29 00:03:28.019 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":28,"method":"ping"}
+2026-11-29 00:03:28.022 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:03:28.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:03:28.023 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":28,"result":{}}
+2026-11-29 00:03:41.610 [http-nio-8001-exec-7] WARN  [fdc9972902944c6c] c.z.aiagent.filter.ApiKeyAuthFilter - agent.api.keys 未配置，放行请求: /api/chat/citations
+2026-11-29 00:03:41.611 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.common.CodeAgentLoopService - Agent 开始执行: session=a3632eaf-4237-4dc0-8600-6ef3933ba5d0, message=节假日加班公司要算多少倍工资
+2026-11-29 00:03:41.611 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.service.common.SessionManager - 创建会话: sessionId=a3632eaf-4237-4dc0-8600-6ef3933ba5d0, userId=null
+2026-11-29 00:03:44.019 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.c.SubAgentRoutingService - 🧭 LLM 路由 → legal-consultation（reason: 这是关于加班工资倍数的简单法律咨询，属于法条查询与法律问题解答，适合由法律咨询专家处理。）
+2026-11-29 00:03:44.019 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.common.CodeAgentLoopService - 法务问答路由决策: agent=legal-consultation, byLlm=true, reason=这是关于加班工资倍数的简单法律咨询，属于法条查询与法律问题解答，适合由法律咨询专家处理。
+2026-11-29 00:03:44.020 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.common.CodeAgentLoopService - 法务问答命中子 Agent，走 legal-consultation 独立链路
+2026-11-29 00:03:45.553 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.c.SubAgentRoutingService - 🧭 LLM 路由 → legal-consultation（reason: 属于简单法律咨询与法条查询，直接由法律咨询专家解答即可）
+2026-11-29 00:03:45.553 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.c.SubAgentRoutingService - 开始执行子 Agent [legal-consultation]，任务: 解答中国劳动法下节假日加班工资的支付倍数问题，说明法定节假日加班与休息日加班、平时延长工作时间加班的不同工资倍率标准及法律依据
+2026-11-29 00:03:45.869 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.law.LawRetrievalService - 法务检索: query=解答中国劳动法下节假日加班工资的支付倍数问题，说明法定节假日加班与休息日加班、平时延长工作时间加班的不同工资倍率标准及法律依据, topK=5, fetchK=30, exactMode=true, articleNo=null, lawName=国劳动法
+2026-11-29 00:03:53.682 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.s.c.SubAgentRoutingService - 子 Agent [legal-consultation] 执行完成，耗时 8129ms，成功: true
+2026-11-29 00:03:54.037 [http-nio-8001-exec-7] INFO  [fdc9972902944c6c] c.z.a.service.common.SessionManager - 会话 a3632eaf-4237-4dc0-8600-6ef3933ba5d0 的 ChatMemory 已被压缩替换，新消息数: 2
+2026-11-29 00:03:58.016 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":29,"method":"ping"}
+2026-11-29 00:03:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:03:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:03:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":29,"result":{}}
+2026-11-29 00:04:07.421 [http-nio-8001-exec-5] WARN  [a489cfb4b15349e0] c.z.aiagent.filter.ApiKeyAuthFilter - agent.api.keys 未配置，放行请求: /api/chat/citations
+2026-11-29 00:04:07.422 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.common.CodeAgentLoopService - Agent 开始执行: session=d3f6fb92-1868-49ad-95cc-b7bf2a524277, message=节假日加班公司要算多少倍工资
+2026-11-29 00:04:07.423 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.service.common.SessionManager - 创建会话: sessionId=d3f6fb92-1868-49ad-95cc-b7bf2a524277, userId=null
+2026-11-29 00:04:08.500 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.c.SubAgentRoutingService - 🧭 LLM 路由 → legal-consultation（reason: 这是关于加班工资倍数的简单法律咨询，适合由法律咨询专家直接解答。）
+2026-11-29 00:04:08.501 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.common.CodeAgentLoopService - 法务问答路由决策: agent=legal-consultation, byLlm=true, reason=这是关于加班工资倍数的简单法律咨询，适合由法律咨询专家直接解答。
+2026-11-29 00:04:08.501 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.common.CodeAgentLoopService - 法务问答命中子 Agent，走 legal-consultation 独立链路
+2026-11-29 00:04:09.808 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.c.SubAgentRoutingService - 🧭 LLM 路由 → legal-consultation（reason: 属于简单法律咨询与法条查询，不涉及审查、报告或多工具操作，适合走法律咨询子Agent。）
+2026-11-29 00:04:09.809 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.c.SubAgentRoutingService - 开始执行子 Agent [legal-consultation]，任务: 解答节假日加班工资的计算标准：法定节假日加班和休息日加班分别应支付多少倍工资，依据哪些法律规定（如《劳动法》第四十四条），并说明调休与加班费的区别及实务注意事项。
+2026-11-29 00:04:09.996 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.law.LawRetrievalService - 法务检索: query=解答节假日加班工资的计算标准：法定节假日加班和休息日加班分别应支付多少倍工资，依据哪些法律规定（如《劳动法》第四十四条），并说明调休与加班费的区别及实务注意事项。, topK=5, fetchK=30, exactMode=true, articleNo=第四十四条, lawName=劳动法
+2026-11-29 00:04:28.016 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":30,"method":"ping"}
+2026-11-29 00:04:28.019 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:04:28.019 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:04:28.019 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":30,"result":{}}
+2026-11-29 00:04:35.961 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.s.c.SubAgentRoutingService - 子 Agent [legal-consultation] 执行完成，耗时 26152ms，成功: true
+2026-11-29 00:04:36.550 [http-nio-8001-exec-5] INFO  [a489cfb4b15349e0] c.z.a.service.common.SessionManager - 会话 d3f6fb92-1868-49ad-95cc-b7bf2a524277 的 ChatMemory 已被压缩替换，新消息数: 2
+2026-11-29 00:04:58.018 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":31,"method":"ping"}
+2026-11-29 00:04:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c91452d7-b71e-42ad-8d09-ff11224ec650
+2026-11-29 00:04:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-11-29 00:04:58.021 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":31,"result":{}}
+2026-11-29 00:05:01.765 [SpringApplicationShutdownHook] INFO  [] o.s.boot.tomcat.GracefulShutdown - Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-29 00:05:03.275 [tomcat-shutdown] INFO  [] o.s.boot.tomcat.GracefulShutdown - Graceful shutdown complete
+2026-11-29 00:05:03.441 [SpringApplicationShutdownHook] INFO  [] c.z.a.utils.aspect.ToolCallAspect - Shutting down ToolCallAspect executor
+2026-11-29 00:05:03.442 [SpringApplicationShutdownHook] INFO  [] c.z.a.s.common.CodeAgentLoopService - CodeAgentLoopService marked as shutting down, 0 active requests cancelled
+2026-11-29 00:05:03.443 [SpringApplicationShutdownHook] INFO  [] c.z.a.s.code.KeywordSearchService - Shutting down KeywordSearchService, closing Lucene resources
+2026-11-29 00:05:03.477 [SpringApplicationShutdownHook] INFO  [] o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-11-29 00:05:03.479 [SpringApplicationShutdownHook] INFO  [] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown initiated...
+2026-11-29 00:05:03.535 [SpringApplicationShutdownHook] INFO  [] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown completed.

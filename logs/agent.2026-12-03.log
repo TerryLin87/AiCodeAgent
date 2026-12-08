@@ -1,0 +1,834 @@
+2026-12-03 00:00:06.185 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":106,"method":"ping"}
+2026-12-03 00:00:06.502 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:00:06.502 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:00:06.502 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":106,"result":{}}
+2026-12-03 00:00:36.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":107,"method":"ping"}
+2026-12-03 00:00:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:00:36.484 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:00:36.484 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":107,"result":{}}
+2026-12-03 00:01:06.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":108,"method":"ping"}
+2026-12-03 00:01:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:01:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:01:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":108,"result":{}}
+2026-12-03 00:01:36.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":109,"method":"ping"}
+2026-12-03 00:01:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:01:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:01:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":109,"result":{}}
+2026-12-03 00:02:06.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":110,"method":"ping"}
+2026-12-03 00:02:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:02:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:02:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":110,"result":{}}
+2026-12-03 00:02:36.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":111,"method":"ping"}
+2026-12-03 00:02:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:02:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:02:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":111,"result":{}}
+2026-12-03 00:03:06.177 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":112,"method":"ping"}
+2026-12-03 00:03:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:03:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:03:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":112,"result":{}}
+2026-12-03 00:03:36.177 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":113,"method":"ping"}
+2026-12-03 00:03:36.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:03:36.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:03:36.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":113,"result":{}}
+2026-12-03 00:04:06.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":114,"method":"ping"}
+2026-12-03 00:04:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:04:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:04:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":114,"result":{}}
+2026-12-03 00:04:36.174 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":115,"method":"ping"}
+2026-12-03 00:04:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:04:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:04:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":115,"result":{}}
+2026-12-03 00:05:06.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":116,"method":"ping"}
+2026-12-03 00:05:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:05:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:05:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":116,"result":{}}
+2026-12-03 00:05:36.182 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":117,"method":"ping"}
+2026-12-03 00:05:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:05:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:05:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":117,"result":{}}
+2026-12-03 00:06:06.190 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":118,"method":"ping"}
+2026-12-03 00:06:06.196 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:06:06.196 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:06:06.196 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":118,"result":{}}
+2026-12-03 00:06:36.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":119,"method":"ping"}
+2026-12-03 00:06:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:06:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:06:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":119,"result":{}}
+2026-12-03 00:07:06.187 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":120,"method":"ping"}
+2026-12-03 00:07:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:07:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:07:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":120,"result":{}}
+2026-12-03 00:07:36.187 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":121,"method":"ping"}
+2026-12-03 00:07:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:07:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:07:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":121,"result":{}}
+2026-12-03 00:08:06.187 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":122,"method":"ping"}
+2026-12-03 00:08:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:08:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:08:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":122,"result":{}}
+2026-12-03 00:08:36.189 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":123,"method":"ping"}
+2026-12-03 00:08:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:08:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:08:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":123,"result":{}}
+2026-12-03 00:09:06.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":124,"method":"ping"}
+2026-12-03 00:09:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:09:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:09:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":124,"result":{}}
+2026-12-03 00:09:36.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":125,"method":"ping"}
+2026-12-03 00:09:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:09:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:09:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":125,"result":{}}
+2026-12-03 00:10:06.184 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":126,"method":"ping"}
+2026-12-03 00:10:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:10:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:10:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":126,"result":{}}
+2026-12-03 00:10:36.184 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":127,"method":"ping"}
+2026-12-03 00:10:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:10:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:10:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":127,"result":{}}
+2026-12-03 00:11:06.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":128,"method":"ping"}
+2026-12-03 00:11:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:11:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:11:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":128,"result":{}}
+2026-12-03 00:11:36.185 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":129,"method":"ping"}
+2026-12-03 00:11:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:11:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:11:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":129,"result":{}}
+2026-12-03 00:12:06.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":130,"method":"ping"}
+2026-12-03 00:12:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:12:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:12:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":130,"result":{}}
+2026-12-03 00:12:36.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":131,"method":"ping"}
+2026-12-03 00:12:36.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:12:36.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:12:36.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":131,"result":{}}
+2026-12-03 00:13:06.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":132,"method":"ping"}
+2026-12-03 00:13:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:13:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:13:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":132,"result":{}}
+2026-12-03 00:13:36.184 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":133,"method":"ping"}
+2026-12-03 00:13:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:13:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:13:36.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":133,"result":{}}
+2026-12-03 00:14:06.184 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":134,"method":"ping"}
+2026-12-03 00:14:06.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:14:06.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:14:06.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":134,"result":{}}
+2026-12-03 00:14:36.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":135,"method":"ping"}
+2026-12-03 00:14:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:14:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:14:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":135,"result":{}}
+2026-12-03 00:15:06.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":136,"method":"ping"}
+2026-12-03 00:15:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:15:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:15:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":136,"result":{}}
+2026-12-03 00:15:36.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":137,"method":"ping"}
+2026-12-03 00:15:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:15:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:15:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":137,"result":{}}
+2026-12-03 00:16:06.174 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":138,"method":"ping"}
+2026-12-03 00:16:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:16:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:16:06.178 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":138,"result":{}}
+2026-12-03 00:16:36.177 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":139,"method":"ping"}
+2026-12-03 00:16:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:16:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:16:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":139,"result":{}}
+2026-12-03 00:17:06.175 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":140,"method":"ping"}
+2026-12-03 00:17:06.175 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:17:06.175 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:17:06.175 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":140,"result":{}}
+2026-12-03 00:17:36.177 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":141,"method":"ping"}
+2026-12-03 00:17:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:17:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:17:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":141,"result":{}}
+2026-12-03 00:18:06.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":142,"method":"ping"}
+2026-12-03 00:18:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:18:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:18:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":142,"result":{}}
+2026-12-03 00:18:36.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":143,"method":"ping"}
+2026-12-03 00:18:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:18:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:18:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":143,"result":{}}
+2026-12-03 00:19:06.175 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":144,"method":"ping"}
+2026-12-03 00:19:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:19:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:19:06.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":144,"result":{}}
+2026-12-03 00:19:36.189 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":145,"method":"ping"}
+2026-12-03 00:19:36.193 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:19:36.193 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:19:36.193 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":145,"result":{}}
+2026-12-03 00:20:06.185 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":146,"method":"ping"}
+2026-12-03 00:20:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:20:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:20:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":146,"result":{}}
+2026-12-03 00:20:36.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":147,"method":"ping"}
+2026-12-03 00:20:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:20:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:20:36.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":147,"result":{}}
+2026-12-03 00:21:06.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":148,"method":"ping"}
+2026-12-03 00:21:06.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:21:06.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:21:06.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":148,"result":{}}
+2026-12-03 00:21:36.187 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":149,"method":"ping"}
+2026-12-03 00:21:36.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:21:36.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:21:36.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":149,"result":{}}
+2026-12-03 00:22:06.184 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":150,"method":"ping"}
+2026-12-03 00:22:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:22:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:22:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":150,"result":{}}
+2026-12-03 00:22:36.185 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":151,"method":"ping"}
+2026-12-03 00:22:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:22:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:22:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":151,"result":{}}
+2026-12-03 00:23:06.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":152,"method":"ping"}
+2026-12-03 00:23:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:23:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:23:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":152,"result":{}}
+2026-12-03 00:23:36.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":153,"method":"ping"}
+2026-12-03 00:23:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:23:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:23:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":153,"result":{}}
+2026-12-03 00:24:06.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":154,"method":"ping"}
+2026-12-03 00:24:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:24:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:24:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":154,"result":{}}
+2026-12-03 00:24:36.182 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":155,"method":"ping"}
+2026-12-03 00:24:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:24:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:24:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":155,"result":{}}
+2026-12-03 00:25:06.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":156,"method":"ping"}
+2026-12-03 00:25:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:25:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:25:06.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":156,"result":{}}
+2026-12-03 00:25:36.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":157,"method":"ping"}
+2026-12-03 00:25:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:25:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:25:36.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":157,"result":{}}
+2026-12-03 00:26:06.189 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":158,"method":"ping"}
+2026-12-03 00:26:06.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:26:06.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:26:06.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":158,"result":{}}
+2026-12-03 00:26:36.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":159,"method":"ping"}
+2026-12-03 00:26:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:26:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:26:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":159,"result":{}}
+2026-12-03 00:27:06.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":160,"method":"ping"}
+2026-12-03 00:27:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:27:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:27:06.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":160,"result":{}}
+2026-12-03 00:27:36.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":161,"method":"ping"}
+2026-12-03 00:27:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:27:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:27:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":161,"result":{}}
+2026-12-03 00:28:06.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":162,"method":"ping"}
+2026-12-03 00:28:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:28:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:28:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":162,"result":{}}
+2026-12-03 00:28:36.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":163,"method":"ping"}
+2026-12-03 00:28:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:28:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:28:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":163,"result":{}}
+2026-12-03 00:29:06.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":164,"method":"ping"}
+2026-12-03 00:29:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:29:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:29:06.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":164,"result":{}}
+2026-12-03 00:29:36.175 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":165,"method":"ping"}
+2026-12-03 00:29:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:29:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:29:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":165,"result":{}}
+2026-12-03 00:30:06.192 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":166,"method":"ping"}
+2026-12-03 00:30:06.198 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:30:06.198 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:30:06.198 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":166,"result":{}}
+2026-12-03 00:30:36.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":167,"method":"ping"}
+2026-12-03 00:30:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:30:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:30:36.179 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":167,"result":{}}
+2026-12-03 00:31:06.174 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":168,"method":"ping"}
+2026-12-03 00:31:06.176 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:31:06.176 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:31:06.176 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":168,"result":{}}
+2026-12-03 00:31:36.175 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":169,"method":"ping"}
+2026-12-03 00:31:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:31:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:31:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":169,"result":{}}
+2026-12-03 00:32:06.189 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":170,"method":"ping"}
+2026-12-03 00:32:06.194 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:32:06.194 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:32:06.194 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":170,"result":{}}
+2026-12-03 00:32:36.187 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":171,"method":"ping"}
+2026-12-03 00:32:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:32:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:32:36.189 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":171,"result":{}}
+2026-12-03 00:33:06.186 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":172,"method":"ping"}
+2026-12-03 00:33:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:33:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:33:06.190 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":172,"result":{}}
+2026-12-03 00:33:36.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":173,"method":"ping"}
+2026-12-03 00:33:36.186 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:33:36.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:33:36.187 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":173,"result":{}}
+2026-12-03 00:34:06.185 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":174,"method":"ping"}
+2026-12-03 00:34:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:34:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:34:06.188 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":174,"result":{}}
+2026-12-03 00:34:36.183 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":175,"method":"ping"}
+2026-12-03 00:34:36.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:34:36.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:34:36.192 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":175,"result":{}}
+2026-12-03 00:35:06.181 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":176,"method":"ping"}
+2026-12-03 00:35:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:35:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:35:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":176,"result":{}}
+2026-12-03 00:35:19.857 [grpc-default-executor-2] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:887)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:19.857 [grpc-default-executor-5] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:887)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:19.857 [grpc-default-executor-3] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:887)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:19.858 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:887)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:19.867 [grpc-default-executor-4] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: 不知道这样的主机。 (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: 不知道这样的主机。 (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn)
+	at java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method)
+	at java.base/java.net.InetAddress$PlatformNameService.lookupAllHostAddr(InetAddress.java:934)
+	at java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1543)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:852)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:20.801 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:20.833 [grpc-default-executor-3] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:20.833 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:20.865 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:20.990 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:22.163 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:22.410 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:22.517 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:22.533 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:22.687 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:24.675 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:24.923 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:25.141 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:25.345 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:25.408 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:28.548 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:29.296 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:29.358 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:30.048 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: 不知道这样的主机。 (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: 不知道这样的主机。 (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn)
+	at java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method)
+	at java.base/java.net.InetAddress$PlatformNameService.lookupAllHostAddr(InetAddress.java:934)
+	at java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1543)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:852)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:30.201 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:34.060 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<5>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:35.273 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<17>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:36.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":177,"method":"ping"}
+2026-12-03 00:35:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:35:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:35:36.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":177,"result":{}}
+2026-12-03 00:35:36.692 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<1>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:36.700 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<13>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:35:37.968 [grpc-default-executor-1] WARN  [] io.grpc.internal.ManagedChannelImpl - [Channel<9>: (in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn:443)] Failed to resolve name. status=Status{code=UNAVAILABLE, description=Unable to resolve host in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn, cause=java.lang.RuntimeException: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:223)
+	at io.grpc.internal.DnsNameResolver.doResolve(DnsNameResolver.java:282)
+	at io.grpc.internal.DnsNameResolver$Resolve.run(DnsNameResolver.java:318)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.net.UnknownHostException: in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+	at java.base/java.net.InetAddress$CachedAddresses.get(InetAddress.java:801)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1533)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1385)
+	at java.base/java.net.InetAddress.getAllByName(InetAddress.java:1306)
+	at io.grpc.internal.DnsNameResolver$JdkAddressResolver.resolveAddress(DnsNameResolver.java:632)
+	at io.grpc.internal.DnsNameResolver.resolveAddresses(DnsNameResolver.java:219)
+	... 5 more
+}
+2026-12-03 00:36:06.177 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":178,"method":"ping"}
+2026-12-03 00:36:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:36:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:36:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":178,"result":{}}
+2026-12-03 00:36:36.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":179,"method":"ping"}
+2026-12-03 00:36:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:36:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:36:36.181 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":179,"result":{}}
+2026-12-03 00:37:06.189 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":180,"method":"ping"}
+2026-12-03 00:37:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:37:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:37:06.191 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":180,"result":{}}
+2026-12-03 00:37:36.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":181,"method":"ping"}
+2026-12-03 00:37:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:37:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:37:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":181,"result":{}}
+2026-12-03 00:38:06.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":182,"method":"ping"}
+2026-12-03 00:38:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:38:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:38:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":182,"result":{}}
+2026-12-03 00:38:36.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":183,"method":"ping"}
+2026-12-03 00:38:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:38:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:38:36.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":183,"result":{}}
+2026-12-03 00:39:06.182 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":184,"method":"ping"}
+2026-12-03 00:39:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:39:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:39:06.185 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":184,"result":{}}
+2026-12-03 00:39:36.182 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":185,"method":"ping"}
+2026-12-03 00:39:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:39:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:39:36.184 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":185,"result":{}}
+2026-12-03 00:40:06.179 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":186,"method":"ping"}
+2026-12-03 00:40:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:40:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:40:06.183 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":186,"result":{}}
+2026-12-03 00:40:36.180 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":187,"method":"ping"}
+2026-12-03 00:40:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:40:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:40:36.182 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":187,"result":{}}
+2026-12-03 00:41:06.178 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":188,"method":"ping"}
+2026-12-03 00:41:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:41:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:41:06.180 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":188,"result":{}}
+2026-12-03 00:41:36.176 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":189,"method":"ping"}
+2026-12-03 00:41:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:c2aeca87-91da-40cb-80bb-8fd3d959059f
+2026-12-03 00:41:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-03 00:41:36.177 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":189,"result":{}}
+2026-12-03 00:41:58.391 [SpringApplicationShutdownHook] INFO  [] o.s.boot.tomcat.GracefulShutdown - Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-03 00:41:59.296 [tomcat-shutdown] INFO  [] o.s.boot.tomcat.GracefulShutdown - Graceful shutdown complete
+2026-12-03 00:41:59.311 [SpringApplicationShutdownHook] INFO  [] c.z.a.utils.aspect.ToolCallAspect - Shutting down ToolCallAspect executor
+2026-12-03 00:41:59.311 [SpringApplicationShutdownHook] INFO  [] c.z.a.s.common.CodeAgentLoopService - CodeAgentLoopService marked as shutting down, 0 active requests cancelled
+2026-12-03 00:41:59.311 [SpringApplicationShutdownHook] INFO  [] c.z.a.s.code.KeywordSearchService - Shutting down KeywordSearchService, closing Lucene resources
+2026-12-03 00:41:59.327 [SpringApplicationShutdownHook] INFO  [] o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-03 00:41:59.327 [SpringApplicationShutdownHook] INFO  [] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown initiated...
+2026-12-03 00:41:59.327 [SpringApplicationShutdownHook] INFO  [] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown completed.
