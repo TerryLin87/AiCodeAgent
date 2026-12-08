@@ -13,11 +13,13 @@ import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.RiskReportParser;
+import com.zlh.aiagent.utils.ReviewTrace;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -153,11 +155,17 @@ public class ContractReviewAgentService {
      * 返回体 = 审查报告正文（不含 token 信息，token 已落库到 ContractInfo）。
      */
     public String reviewContract(String filePath) {
+        ReviewTrace.begin("合同审查", MDC.get(ReviewTrace.TRACE_ID_KEY));
         try {
             ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {});
+            ReviewTrace.end("mode", "sync", "riskCount", result.risks.size(),
+                    "refCount", countRefIds(result.risks),
+                    "tokenIn", result.promptTokens, "tokenOut", result.completionTokens);
             return result.content;
         } catch (Exception e) {
             log.error("同步合同审查失败", e);
+            ReviewTrace.error("同步审查异常", e);
+            ReviewTrace.clear();
             return "审查失败: " + e.getMessage();
         }
     }
@@ -167,7 +175,10 @@ public class ContractReviewAgentService {
      * result 事件里带 token 与结构化风险列表，前端可以直接展示。
      */
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
+        // 在请求线程取出父 traceId，带进异步审查线程，保证“一次请求 = 一个 traceId”
+        String parentTraceId = MDC.get(ReviewTrace.TRACE_ID_KEY);
         new Thread(() -> {
+            ReviewTrace.begin("合同审查", parentTraceId);
             try {
                 ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {
                     try {
@@ -185,12 +196,20 @@ public class ContractReviewAgentService {
                 payload.put("totalTokens", result.promptTokens + result.completionTokens);
                 // ★ 结构化风险清单：前端可直接渲染风险卡片、定位合同原文
                 payload.put("risks", result.risks);
+                // ★ 与后端追溯日志一一对应：前端可据此在后端定位本次审查的全链路
+                payload.put("traceId", ReviewTrace.current());
 
                 emitter.send(SseEmitter.event().name("result").data(payload));
                 emitter.complete();
 
+                ReviewTrace.end("mode", "stream", "riskCount", result.risks.size(),
+                        "refCount", countRefIds(result.risks),
+                        "tokenIn", result.promptTokens, "tokenOut", result.completionTokens,
+                        "file", result.fileName);
             } catch (Exception e) {
                 log.error("流式审查失败", e);
+                ReviewTrace.error("流式审查异常", e);
+                ReviewTrace.clear();
                 try {
                     emitter.send(SseEmitter.event().name("error").data(e.getMessage()));
                     emitter.complete();
@@ -210,14 +229,17 @@ public class ContractReviewAgentService {
 
         // 1. 读文件
         progressCallback.accept("开始解析合同...");
+        long tRead = ReviewTrace.mark();
         String contractText = restTemplate.postForObject(
                 agentMcpBaseUrl + "/read", Map.of("relativePath", filePath), String.class);
         if (contractText == null || contractText.startsWith("文件不存在")) {
             throw new RuntimeException("读取合同失败");
         }
+        ReviewTrace.span("预处理·读文件", tRead, "file", filePath, "chars", contractText.length());
 
         // 2. 切分条款
         progressCallback.accept("合同解析完毕，正在进行结构化切分...");
+        long tSplit = ReviewTrace.mark();
         Map<String, String> clausesMap = restTemplate.exchange(
                 agentMcpBaseUrl + "/split",
                 HttpMethod.POST,
@@ -228,6 +250,8 @@ public class ContractReviewAgentService {
         if (clausesMap != null) {
             clausesMap.forEach((type, text) -> clausesText.append("### ").append(type).append("\n").append(text).append("\n\n"));
         }
+        ReviewTrace.span("预处理·切条款", tSplit,
+                "clauseTypes", clausesMap == null ? 0 : clausesMap.size(), "chars", clausesText.length());
 
         // 3. 加载 Playbook：优先结构化规则（规则驱动，条数/等级可复算）；未配置时退回 MCP 文本
         progressCallback.accept("条款切分完成，正在加载律所 Playbook 规则...");
@@ -239,6 +263,8 @@ public class ContractReviewAgentService {
                 agentMcpBaseUrl + "/playbook", Map.of("contractType", contractType), String.class);
         log.info("[合同审查] Playbook 加载完成: ruleDriven={}, 规则数={}, 版本指纹={}",
                 ruleDriven, playbookRules.size(), playbookVersion);
+        ReviewTrace.stage("判据·加载Playbook", "contractType", contractType, "ruleDriven", ruleDriven,
+                "ruleCount", playbookRules.size(), "version", playbookVersion);
 
         // 3.5 预检索法条清单：按合规检查项逐项定向检索（确定性 RAG，替代此前“让模型自己调 findRelatedLaws”的假调用）
         progressCallback.accept("正在检索相关法条，作为本次审查的法律依据...");
@@ -246,6 +272,7 @@ public class ContractReviewAgentService {
         List<ComplianceChecker.CheckItem> checkItems = ComplianceChecker.defaultCheckList();
         String complianceVersion = ComplianceChecker.fingerprint(checkItems);
         // 每一项各检索一组候选法条；再合并去重作为全局清单（第一轮与引用缓存共用）
+        long tLawRef = ReviewTrace.mark();
         Map<String, List<RetrievedClause>> itemRefs = retrieveLawRefsByItem(checkItems);
         List<RetrievedClause> lawRefs = flattenLawRefs(itemRefs);
         String lawRefBlock = buildLawRefBlock(lawRefs);                       // 第一轮用：扁平清单
@@ -259,9 +286,12 @@ public class ContractReviewAgentService {
         }
         log.info("合同审查法条预检索完成: 检查项={}, 清单指纹={}, 去重法条={} 条",
                 checkItems.size(), complianceVersion, lawRefs.size());
+        ReviewTrace.span("检索·法条清单", tLawRef, "checkItems", checkItems.size(),
+                "lawRefCount", lawRefs.size(), "version", complianceVersion, "refIds", joinRefIds(lawRefs, 30));
 
         // ==================== 第一轮：专审 Playbook ====================
         progressCallback.accept("第一轮审查：AI 正在逐条比对 Playbook 红线...");
+        long tRound1 = ReviewTrace.mark();
         List<RiskItem> playbookRiskItems;
         String playbookRisks;
         if (ruleDriven) {
@@ -323,11 +353,14 @@ public class ContractReviewAgentService {
             playbookRisks = legacy.risksMarkdown;
             playbookRiskItems = legacy.riskItems;
         }
+        ReviewTrace.span("输出·第一轮Playbook", tRound1, "riskItems", playbookRiskItems.size(),
+                "version", playbookVersion, "refIds", joinRiskRefIds(playbookRiskItems));
 
         // ==================== 第二轮：法条合规轮（固定清单逐条判定，对外展示） ====================
         // 定位：以本地法条清单为唯一判据，只查“法定硬伤”。
         // 与第一轮同构：对固定检查清单逐条判定，命中几条就是几条，模型不能自行增删。
         progressCallback.accept("第二轮审查：法定合规逐条校验...");
+        long tRound2 = ReviewTrace.mark();
         String compliancePrompt = COMPLIANCE_PROMPT_TEMPLATE
                 .replace("__CHECK_LIST__", ComplianceChecker.renderCheckList(checkItems))
                 .replace("__LAW_REF__", groupedLawRef)
@@ -361,12 +394,16 @@ public class ContractReviewAgentService {
             log.warn("[法条合规轮] 逐条判定解析失败，按自由文本兜底");
             complianceRisks = raw2;
         }
+        ReviewTrace.span("输出·第二轮合规", tRound2, "itemCount", checkItems.size(),
+                "hit", compJudgements == null ? -1 : ComplianceChecker.hitCount(compJudgements),
+                "version", complianceVersion, "refIds", joinRefIds(lawRefs, 20));
 
         // ==================== 第三轮：形式与量化核对（纯代码判定，不消耗 token） ====================
         // 定位：把可由代码客观判定的“形式要件 / 量化条款”从模型手里收回。
         // 命中即产出、结论由输入文本唯一决定——这一环的条数 / 标题 / 等级 100% 可复算。
         // 注：形式要件（签章、日期）多位于全文尾部，故本轮回用全文 contractText，而非切分后的条款文本。
         progressCallback.accept("第三轮核对：形式要件与量化条款校验...");
+        long tRound3 = ReviewTrace.mark();
         List<DeterministicChecker.Rule> detRules = DeterministicChecker.defaultRules();
         String deterministicVersion = DeterministicChecker.fingerprint(detRules);
         Map<String, List<RetrievedClause>> detRefsByRule = retrieveLawRefsByRule(detRules);
@@ -382,9 +419,13 @@ public class ContractReviewAgentService {
         String deterministicRisks = DeterministicChecker.toMarkdown(detFindings, detRefByRule);
         log.info("[形式量化核对] 规则={}, 命中={}, 判据指纹={}",
                 detRules.size(), DeterministicChecker.hitCount(detFindings), deterministicVersion);
+        ReviewTrace.span("核对·第三轮形式量化", tRound3, "ruleCount", detRules.size(),
+                "hit", DeterministicChecker.hitCount(detFindings), "version", deterministicVersion,
+                "refIds", joinRefIds(flattenLawRefs(detRefsByRule), 20));
 
         // ==================== 组装最终结果 ====================
         progressCallback.accept("两轮审查完成，正在生成最终报告...");
+        long tAssemble = ReviewTrace.mark();
         // 归一 + 跨轮去重：第一轮（Playbook 偏离）优先保留，第二轮同名的合规风险自动并入
         Set<String> seenTitles = new HashSet<>();
         String playbookNorm = dedupeRiskBlocks(playbookRisks, "风险点", seenTitles);
@@ -394,6 +435,8 @@ public class ContractReviewAgentService {
         // ★ 合规轮硬校验：只保留能在本地法条清单里找到 [ref:xxx] 依据的条目；
         //   无依据（refIds 为空）一律剔除，报告正文、落库、下发三处都基于这份过滤后的文本，保证一致。
         String complianceValid = filterBlocksWithRef(complianceNorm, COMPLIANCE_PREFIX);
+        ReviewTrace.stage("校验·合规过滤", "before", countBlocks(complianceNorm, COMPLIANCE_PREFIX),
+                "after", countBlocks(complianceValid, COMPLIANCE_PREFIX));
         // 第三轮：代码判定结果轮内天然无重复，仅需与前面两轮做跨轮去重
         String deterministicNorm = dedupeRiskBlocks(deterministicRisks, DETERMINISTIC_PREFIX, seenTitles);
 
@@ -432,13 +475,78 @@ public class ContractReviewAgentService {
         saveRiskItems(info, filePath, risks);
 
         // 4. 导出 Word
+        long tPersist = ReviewTrace.mark();
         restTemplate.postForObject(
                 agentMcpBaseUrl + "/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
 
         log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}, 风险项={}",
                 filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1], risks.size());
+        ReviewTrace.span("组装·报告", tAssemble, "riskItems", risks.size(),
+                "refCount", countRefIds(risks), "file", fileName);
+        ReviewTrace.span("落库·导出", tPersist, "riskItems", risks.size(), "file", fileName);
 
         return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1], risks);
+    }
+
+    /** 追溯辅助：把检索结果里的 sourceId 拼成一段引用标识串（限长，避免日志过大）。 */
+    private static String joinRefIds(List<RetrievedClause> list, int limit) {
+        if (list == null || list.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (RetrievedClause r : list) {
+            if (r == null || r.getSourceId() == null) {
+                continue;
+            }
+            if (n >= limit) {
+                sb.append(",…");
+                break;
+            }
+            if (n > 0) {
+                sb.append(",");
+            }
+            sb.append(r.getSourceId());
+            n++;
+        }
+        return sb.toString();
+    }
+
+    /** 追溯辅助：把风险项的 refIds 拼成一段引用标识串（逗号改 ^，避免与外层分隔冲突）。 */
+    private static String joinRiskRefIds(List<RiskItem> risks) {
+        if (risks == null || risks.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (RiskItem r : risks) {
+            if (r == null || r.getRefIds() == null || r.getRefIds().isBlank()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(";");
+            }
+            sb.append(r.getRefIds().replace(",", "^"));
+        }
+        return sb.toString();
+    }
+
+    /** 追溯辅助：统计风险清单里去重后的引用 id 总数（即“本次审查共挂了多少条法条依据”）。 */
+    private static int countRefIds(List<RiskItem> risks) {
+        if (risks == null) {
+            return 0;
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (RiskItem r : risks) {
+            if (r == null || r.getRefIds() == null) {
+                continue;
+            }
+            for (String s : r.getRefIds().split(",")) {
+                if (!s.isBlank()) {
+                    ids.add(s.trim());
+                }
+            }
+        }
+        return ids.size();
     }
 
     /**

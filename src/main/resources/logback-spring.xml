@@ -21,8 +21,54 @@
         </encoder>
     </appender>
 
+    <!-- ==================== 合同审查全链路追溯（JSONL） ====================
+         由 ReviewTrace 写入独立 logger REVIEW_TRACE，两条落点：
+         1) REVIEW_SUMMARY：按天汇总，每行一个 JSON，可直接喂给 Loki / ELK / Grafana；
+         2) REVIEW_SIFT   ：按 MDC 中的 traceId 分片，每个 review 一个 jsonl 文件，便于逐次复盘与 diff。
+         说明：encoder 只输出 %msg%n —— 每条日志本身就是完整 JSON 对象，因此文件即标准 JSONL。
+    -->
+
+    <!-- 1) 按天汇总 -->
+    <appender name="REVIEW_SUMMARY" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/review/review-all.jsonl</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/review/review-all.%d{yyyy-MM-dd}.jsonl</fileNamePattern>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 2) 按 traceId 单文件 -->
+    <appender name="REVIEW_SIFT" class="ch.qos.logback.classic.sift.SiftingAppender">
+        <!-- 最多同时保留的 appender 实例数，避免长期运行句柄泄漏 -->
+        <maxAppenderCount>5000</maxAppenderCount>
+        <discriminator class="ch.qos.logback.classic.sift.MDCBasedDiscriminator">
+            <key>traceId</key>
+            <defaultValue>_no_trace</defaultValue>
+        </discriminator>
+        <sift>
+            <appender name="REVIEW_FILE" class="ch.qos.logback.core.FileAppender">
+                <file>logs/review/${traceId}.jsonl</file>
+                <append>true</append>
+                <encoder>
+                    <pattern>%msg%n</pattern>
+                    <charset>UTF-8</charset>
+                </encoder>
+            </appender>
+        </sift>
+    </appender>
+
+    <!-- 追溯专用 logger：只写上面两个 JSONL 文件，不进入 agent.log，避免与普通日志混流 -->
+    <logger name="REVIEW_TRACE" level="INFO" additivity="false">
+        <appender-ref ref="REVIEW_SUMMARY" />
+        <appender-ref ref="REVIEW_SIFT" />
+    </logger>
+
     <!-- 业务日志 -->
-    <logger name="com.example.aiagentdemo" level="INFO" />
+    <logger name="com.zlh.aiagent" level="INFO" />
 
     <!-- 框架日志 -->
     <logger name="org.springframework" level="INFO" />

@@ -1,6 +1,7 @@
 package com.zlh.aiagent.service.law;
 
 import com.zlh.aiagent.data.law.RetrievedClause;
+import com.zlh.aiagent.utils.ReviewTrace;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
@@ -147,6 +148,7 @@ public class LawRetrievalService {
      * 根据问题检索相关法条
      */
     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
+        long tSearch = System.currentTimeMillis();
         // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
         // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
         double floor = (minScore != null) ? minScore : 0.4;
@@ -218,7 +220,37 @@ public class LawRetrievalService {
                         overlapBonus(query, c.getLawName()), boost(c, query, articleNo, lawName));
             }
         }
+        // 【全链路追溯】向量检索环节：候选数、命中数、逐条明细（限 12 条），用于定位 topK 截断抖动
+        ReviewTrace.span("检索·向量", tSearch, "query", query, "topK", topK, "fetchK", fetchK,
+                "exactMode", exactMode, "candidates", clauses.size(), "hits", ranked.size(),
+                "refs", refBrief(ranked));
         return ranked;
+    }
+
+    /** 追溯辅助：把重排结果拼成“法名 条号(分数)”短串（限 12 条）。 */
+    private static String refBrief(List<RetrievedClause> list) {
+        if (list == null || list.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (RetrievedClause c : list) {
+            if (c == null) {
+                continue;
+            }
+            if (n >= 12) {
+                sb.append("|…");
+                break;
+            }
+            if (n > 0) {
+                sb.append("|");
+            }
+            sb.append(c.getLawName() == null ? "" : c.getLawName())
+                    .append(" ").append(c.getArticleNo() == null ? "" : c.getArticleNo())
+                    .append("(").append(String.format("%.3f", c.getScore())).append(")");
+            n++;
+        }
+        return sb.toString();
     }
 
     /**

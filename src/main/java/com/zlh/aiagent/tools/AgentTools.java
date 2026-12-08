@@ -3,6 +3,7 @@ package com.zlh.aiagent.tools;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
+import com.zlh.aiagent.utils.ReviewTrace;
 import com.zlh.aiagent.instances.IKnowledgeGraphService;
 import com.zlh.aiagent.service.code.CallRelationService;
 import com.zlh.aiagent.service.code.CodeRetrievalService;
@@ -424,7 +425,19 @@ public class AgentTools {
      * 调用方应追加到工具返回文本末尾。
      */
     public String registerCitations(List<? extends RetrievalResult> results) {
-        return buildRefTag(results);
+        String tag = buildRefTag(results);
+        // 【全链路追溯】引用登记环节：入参条数、实际登记进缓存的 id 数、缓存总量
+        int registered = 0;
+        if (results != null) {
+            for (RetrievalResult r : results) {
+                if (r != null && r.getSourceId() != null && !r.getSourceId().isBlank()) {
+                    registered++;
+                }
+            }
+        }
+        ReviewTrace.stage("引用·登记", "inCount", results == null ? 0 : results.size(),
+                "registered", registered, "cacheSize", citationCache.size());
+        return tag;
     }
 
 }
