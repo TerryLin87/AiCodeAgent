@@ -53,3 +53,22 @@ agent:
         label: 清晰度
         description: 表述是否清晰易懂，逻辑是否严密
         weight: 1.0
+
+# ==================== 可观测性（合同审查链路 OTLP 上报） ====================
+# 同一批埋点双出口：本地 JSONL 由 logback 单独输出（见 logback-spring.xml）；
+# OTLP 出口由 spring-boot-starter-opentelemetry 提供，把每个环节导出为 span。
+# 不接后端时删除本段即可：不配置 endpoint，Boot 4 不会创建 OTLP 导出器、不发起连接。
+management:
+  tracing:
+    sampling:
+      # 合同审查需要全量可追溯，采样率设为 100%
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          # OTLP/HTTP 端点（Grafana Tempo / OpenTelemetry Collector 的 4318 端口）
+          endpoint: http://localhost:4318/v1/traces
+          # 若后端走 gRPC，改下面两行（HTTP 下保持默认即可）
+          # transport: grpc
+          # endpoint: http://localhost:4317

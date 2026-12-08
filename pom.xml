@@ -148,6 +148,13 @@
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
+        <!-- OpenTelemetry（Boot 4 官方 starter）：把 Micrometer Observation 桥接为 OTel Span，
+             经 OTLP 导出到 Grafana Tempo / Collector 及任意 OTLP 后端。
+             未配置 management.opentelemetry.* 端点时不会创建导出器、不发起任何外部连接。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-opentelemetry</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>io.github.resilience4j</groupId>
