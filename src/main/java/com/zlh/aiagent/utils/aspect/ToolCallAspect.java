@@ -1,6 +1,8 @@
 package com.zlh.aiagent.utils.aspect;
 
 import com.zlh.aiagent.tools.ToolCallGuard;
+import com.zlh.aiagent.utils.MdcContext;
+import com.zlh.aiagent.utils.ReviewTrace;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.*;
 
 @Slf4j
@@ -23,6 +26,10 @@ public class ToolCallAspect {
 
     @Value("${agent.tool.max-return-chars:8000}")
     private int maxReturnChars;
+
+    /** 工具入参落盘时的最大长度，超长即截断，避免整份文件内容灌爆日志。 */
+    @Value("${agent.trace.tool.args-max-chars:500}")
+    private int argMaxChars = 500;
 
     @Value("${agent.tool.timeout.readFile:10}")
     private long readFileTimeout;
@@ -67,13 +74,23 @@ public class ToolCallAspect {
         // 2. 超时控制
         long timeoutSec = timeoutOf(toolName);
         long start = System.currentTimeMillis();
-        Object result;
+        Object result = null;
+        // 快照父线程的 MDC 与追溯上下文，带进 tool-executor 子线程，
+        // 否则子线程里的日志会丢 traceId、埋点也会被静默丢弃
+        Map<String, String> mdcSnapshot = MdcContext.snapshot();
+        Object traceCtx = ReviewTrace.captureCtx();
+        String argsJson = abbreviate(Arrays.toString(pjp.getArgs()), argMaxChars);
         try {
             Future<Object> future = toolExecutor.submit(() -> {
+                MdcContext.restore(mdcSnapshot);
+                ReviewTrace.restoreCtx(traceCtx);
                 try {
                     return pjp.proceed();
                 } catch (Throwable t) {
                     throw new ExecutionException(t);
+                } finally {
+                    ReviewTrace.releaseCtx();
+                    MdcContext.clear();
                 }
             });
             try {
@@ -91,8 +108,12 @@ public class ToolCallAspect {
                 return "[工具执行中断] " + toolName;
             }
         } finally {
-            log.info("工具调用: session={}, tool={}, cost={}ms",
-                    sessionId, toolName, System.currentTimeMillis() - start);
+            long cost = System.currentTimeMillis() - start;
+            log.info("工具调用: session={}, tool={}, cost={}ms", sessionId, toolName, cost);
+            // 结构化落盘：入参 + 返回摘要，便于事后复盘每一次工具调用
+            ReviewTrace.event("tool_call", "tool", toolName, "session", sessionId,
+                    "costMs", cost, "args", argsJson,
+                    "result", result == null ? "" : abbreviate(String.valueOf(result), 200));
         }
 
         // 3. 后置：返回内容截断
@@ -117,6 +138,12 @@ public class ToolCallAspect {
         String msg = t.getMessage();
         if (msg == null) return t.getClass().getSimpleName();
         return msg.length() > 500 ? msg.substring(0, 500) + "..." : msg;
+    }
+
+    /** 截断长文本，null 安全。 */
+    private static String abbreviate(String s, int max) {
+        if (s == null) return "";
+        return s.length() > max ? s.substring(0, max) + "…(共 " + s.length() + " 字符)" : s;
     }
 
     @PreDestroy

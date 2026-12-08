@@ -16,9 +16,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -67,6 +70,21 @@ public class LongTermMemoryService {
     private static final String COLLECTION_NAME = "chat_memory";
     private final Semaphore embeddingSemaphore = new Semaphore(2);
 
+    /** 长期记忆总开关：关闭后既不写入也不检索，纯业务场景可关以省一次远程 embedding 调用 */
+    @Value("${agent.memory.enabled:true}")
+    private boolean memoryEnabled;
+
+    /** 检索失败后的冷却时长（毫秒）：冷却期内直接跳过，避免向不可用的 embedding 端点每次请求都重试 */
+    @Value("${agent.memory.fail-cooldown-ms:60000}")
+    private long failCooldownMs;
+
+    /** 获取 embedding 并发许可的最长等待（毫秒），避免为一次记忆检索无限排队 */
+    @Value("${agent.memory.acquire-timeout-ms:2000}")
+    private long acquireTimeoutMs;
+
+    /** 连续失败后的冷却截止时间戳（epoch 毫秒） */
+    private final AtomicLong failCooldownUntil = new AtomicLong(0L);
+
     //endregion
 
     //region 【B】写入长期记忆（带去重）
@@ -79,6 +97,9 @@ public class LongTermMemoryService {
      * @param content   文本内容
      */
     public void storeMemory(String sessionId, String role, String content) {
+        if (!memoryEnabled) {
+            return;
+        }
         if (content == null || content.isBlank() || content.length() < MIN_CONTENT_LENGTH) {
             log.debug("跳过过短/空内容的长期记忆写入, role={}, len={}", role,
                     content == null ? 0 : content.length());
@@ -147,45 +168,114 @@ public class LongTermMemoryService {
 
     /**
      * 检索相关的历史记忆（跨会话）。
+     *
+     * <p><b>本次加固（修复"偶发 Connection reset 拖慢整条主链路"）</b>：
+     * <ol>
+     *   <li><b>失败熔断</b>：一次检索失败后进入冷却期（{@code agent.memory.fail-cooldown-ms}，默认 60s），
+     *       冷却期内直接跳过。否则按 {@code OpenAiEmbeddingModel} 的 {@code maxRetries=3} + 60s 超时，
+     *       一次失败最长阻塞 3×60s，并每次请求都向不可用端点重试、刷屏 RetryUtils 告警。</li>
+     *   <li><b>并发许可限时获取</b>：由 {@code acquire()} 改为 {@code tryAcquire}，
+     *       拿不到许可就跳过，不再为一次记忆检索无限排队（原写法在端点卡死时会占满 2 个许可）。</li>
+     *   <li><b>空结果与脏数据容错</b>：{@code matches()} 判空；单条文档时间戳缺失/非法只置空其时间字段、仍保留内容；只有元数据或文本段为空这类真正不可用的条目才跳过，
+     *       都不再让整批检索因一条脏数据全部落空。</li>
+     *   <li><b>总开关</b>：{@code agent.memory.enabled=false} 时完全不检索。</li>
+     * </ol>
+     *
+     * <p><b>待办（数据隔离）</b>：本方法当前<b>不带任何归属过滤</b>（检索请求无 metadata filter），
+     * 即 {@code chat_memory} 是全局共享集合——多用户部署下，A 用户的提问可能召回 B 用户写入的记忆。
+     * 律所产品应在写入 metadata 时落 {@code ownerId}（如 userId），并在检索时按 {@code ownerId} 过滤。
      */
     public List<MemoryDocument> retrieveRelevantMemories(String query, int maxResults) {
+        if (!memoryEnabled) {
+            log.debug("长期记忆已关闭，跳过检索");
+            return List.of();
+        }
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        long now = System.currentTimeMillis();
+        long cooldownUntil = failCooldownUntil.get();
+        if (now < cooldownUntil) {
+            log.debug("长期记忆检索处于失败冷却期，剩余 {}ms，跳过", cooldownUntil - now);
+            return List.of();
+        }
+
+        boolean acquired;
         try {
-            embeddingSemaphore.acquire();
-            try {
-                Embedding queryEmbedding = embeddingModel.embed(query).content();
-
-                MilvusV2EmbeddingSearchRequest searchRequest = MilvusV2EmbeddingSearchRequest.milvusBuilder()
-                        .queryEmbedding(queryEmbedding)
-                        .query(query)
-                        .maxResults(maxResults)
-                        .minScore(0.65)
-                        .build();
-
-                EmbeddingSearchResult<TextSegment> searchResult = embeddingStore.search(searchRequest);
-
-                return searchResult.matches().stream()
-                        .map(match -> {
-                            TextSegment segment = match.embedded();
-                            Metadata meta = segment.metadata();
-                            return MemoryDocument.builder()
-                                    .content(segment.text())
-                                    .sessionId(meta.getString("sessionId"))
-                                    .role(meta.getString("role"))
-                                    .score(match.score())
-                                    .timestamp(LocalDateTime.parse(
-                                            Objects.requireNonNull(meta.getString("timestamp"))))
-                                    .build();
-                        })
-                        .collect(Collectors.toList());
-            } finally {
-                embeddingSemaphore.release();
-            }
+            acquired = embeddingSemaphore.tryAcquire(acquireTimeoutMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return List.of();
-        } catch (Exception e) {
-            log.error("检索长期记忆失败", e);
+        }
+        if (!acquired) {
+            log.debug("长期记忆检索未在 {}ms 内获取到并发许可，跳过", acquireTimeoutMs);
             return List.of();
+        }
+
+        try {
+            Embedding queryEmbedding = embeddingModel.embed(query).content();
+
+            MilvusV2EmbeddingSearchRequest searchRequest = MilvusV2EmbeddingSearchRequest.milvusBuilder()
+                    .queryEmbedding(queryEmbedding)
+                    .query(query)
+                    .maxResults(maxResults)
+                    .minScore(0.65)
+                    .build();
+
+            EmbeddingSearchResult<TextSegment> searchResult = embeddingStore.search(searchRequest);
+            if (searchResult == null || searchResult.matches() == null || searchResult.matches().isEmpty()) {
+                return List.of();
+            }
+
+            return searchResult.matches().stream()
+                    .filter(Objects::nonNull)
+                    .map(this::toMemoryDocument)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            failCooldownUntil.set(System.currentTimeMillis() + failCooldownMs);
+            log.error("检索长期记忆失败，{}ms 内不再重试: {}", failCooldownMs, e.toString());
+            return List.of();
+        } finally {
+            embeddingSemaphore.release();
+        }
+    }
+
+    /**
+     * 把一条向量命中安全地转换为 {@link MemoryDocument}。
+     *
+     * <p>时间戳缺失/非法时只把 {@code timestamp} 置空、仍保留该条内容；只有文本段或元数据为空这类真正不可用的条目才返回 {@code null}，
+     * 由调用方过滤掉——避免"一条脏数据拖垮整批结果"。
+     */
+    private MemoryDocument toMemoryDocument(EmbeddingMatch<TextSegment> match) {
+        try {
+            TextSegment segment = match.embedded();
+            if (segment == null) {
+                return null;
+            }
+            Metadata meta = segment.metadata();
+            if (meta == null) {
+                return null;
+            }
+            LocalDateTime time = null;
+            String rawTs = meta.getString("timestamp");
+            if (rawTs != null && !rawTs.isBlank()) {
+                try {
+                    time = LocalDateTime.parse(rawTs);
+                } catch (DateTimeParseException ignored) {
+                    // 时间戳非法不阻断该条内容的使用，仅置空
+                }
+            }
+            return MemoryDocument.builder()
+                    .content(segment.text())
+                    .sessionId(meta.getString("sessionId"))
+                    .role(meta.getString("role"))
+                    .score(match.score())
+                    .timestamp(time)
+                    .build();
+        } catch (Exception e) {
+            log.warn("跳过一条无法解析的长期记忆: {}", e.getMessage());
+            return null;
         }
     }
 

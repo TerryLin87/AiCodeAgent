@@ -154,6 +154,16 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-opentelemetry</artifactId>
+            <exclusions>
+                <!-- 排除 OTLP 指标导出：micrometer-registry-otlp 编译期绑定 protobuf-java 4.x，
+                     与 Milvus 依赖链带入的 3.x 冲突，创建 OtlpMeterRegistry 时会抛
+                     NoClassDefFoundError: com/google/protobuf/RuntimeVersion$RuntimeDomain。
+                     本链路只上报链路 span，不需要 OTLP 指标。 -->
+                <exclusion>
+                    <groupId>io.micrometer</groupId>
+                    <artifactId>micrometer-registry-otlp</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

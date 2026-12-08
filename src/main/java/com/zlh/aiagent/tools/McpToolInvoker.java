@@ -3,6 +3,7 @@ package com.zlh.aiagent.tools;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.zlh.aiagent.instances.IMcpToolInvoker;
+import com.zlh.aiagent.utils.MdcContext;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,10 @@ public class McpToolInvoker implements IMcpToolInvoker {
         }
         //endregion
 
+        String traceId = MdcContext.traceId();
+        String argsJson = arguments != null ? JSONObject.toJSONString(arguments) : "{}";
+        // 请求原文落盘：MCP 入参是排错的第一现场（走独立 logger，只进 logs/mcp.log）
+        log.info("[MCP] --> traceId={} method=tools/call name={} arguments={}", traceId, toolName, argsJson);
         try {
             //region 构造 JSON-RPC 请求
             JSONObject request = new JSONObject();
@@ -82,12 +87,16 @@ public class McpToolInvoker implements IMcpToolInvoker {
                 String body = response.body() != null ? response.body().string() : "";
 
                 if (!response.isSuccessful()) {
-                    log.error("MCP {} 失败, HTTP {}, 详情: {}", toolName, response.code(), body);
+                    log.error("[MCP] <-- traceId={} tool={} HTTP {} 失败, 详情: {}", traceId, toolName, response.code(), body);
                     return "MCP " + toolName + " 失败: HTTP " + response.code() + ", 详情: " + body;
                 }
 
-                log.info("MCP {} 调用成功 ({}ms, {} 字符)", toolName, cost, body.length());
+                // 响应完整报文落盘：直接看到“远端到底返回了什么”
+                log.info("[MCP] <-- traceId={} tool={} HTTP {} ({}ms, {} 字符) body={}",
+                        traceId, toolName, response.code(), cost, body.length(), body);
                 String result = parseResponse(body, toolName);
+                log.info("[MCP] ==  traceId={} tool={} 解析后结果({} 字符): {}",
+                        traceId, toolName, result.length(), abbreviate(result, 300));
 
                 // 记 trace
                 String sessionId = ToolCallGuard.getCurrentSession();
@@ -106,12 +115,18 @@ public class McpToolInvoker implements IMcpToolInvoker {
             //endregion
 
         } catch (Exception e) {
-            log.error("MCP {} 调用失败", toolName, e);
+            log.error("[MCP] xx  traceId={} tool={} 调用失败", MdcContext.traceId(), toolName, e);
             return "MCP " + toolName + " 调用失败: " + e.getMessage();
         }
     }
 
     //endregion
+
+    /** 截断长文本，null 安全。 */
+    private static String abbreviate(String s, int max) {
+        if (s == null) return "";
+        return s.length() > max ? s.substring(0, max) + "…(共 " + s.length() + " 字符)" : s;
+    }
 
     //region 响应解析
 

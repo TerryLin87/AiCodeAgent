@@ -1,81 +1,47 @@
 package com.zlh.aiagent.service.law;
 
+import com.zlh.aiagent.data.law.LawQuery;
 import com.zlh.aiagent.data.law.RetrievedClause;
+import com.zlh.aiagent.instances.ILawDataSource;
 import com.zlh.aiagent.utils.ReviewTrace;
-import dev.langchain4j.data.document.Metadata;
-import dev.langchain4j.data.embedding.Embedding;
-import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.model.embedding.EmbeddingModel;
-import dev.langchain4j.store.embedding.EmbeddingSearchResult;
-import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
-import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
+import com.zlh.aiagent.utils.TraceRefs;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 法务检索服务（从 Milvus 读 law_case_kb）。
+ * 法务检索服务（多数据源聚合器）。
  *
- * <p>【2026-11-21 第三轮】检索层升级：</p>
- * <ol>
- *   <li>透传新增的 effectiveDateType / validityStatus / documentType / practiceArea 四个元数据；</li>
- *   <li>查询里出现条号（第X条）或明确法名（《…》/「XX法」）时，先扩大召回再按"精确匹配"加权重排。</li>
- * </ol>
+ * <p>【历史沿革】本类最初直接从 Milvus 读 {@code law_case_kb}，依次做过五轮检索升级：
+ * 透传效力元数据、条号 / 法名扩召回、扩池解耦、法名正则收紧、查询-法名字面重合加权。
+ * 这些重排逻辑原样保留在下面的私有方法里。</p>
  *
- * <p>【2026-11-24 第四轮】法名抽取修复：</p>
+ * <p>【第七轮·数据源抽象】把"召回"与"重排"拆开：</p>
  * <ol>
- *   <li>裸法名正则新增"法典"后缀，并加单字负向断言，排除"法院 / 法官 / 法定 / 法律 / 法规"等非法律名；</li>
- *   <li>新增 LAW_NAME_NOISE 过滤，含口语虚词的候选直接丢弃；</li>
- *   <li>新增回标校验 verifyLawName：粗抽的法名必须能在召回候选的 lawName 里找到，否则判为误抽丢弃；</li>
- *   <li>区分 broadMode 与 exactMode，非精确模式仍截回 topK 条，返回条数不变。</li>
+ *   <li>召回交给 {@link ILawDataSource} 的实现——本地 Milvus 向量库
+ *       （{@code LocalMilvusLawSource}）、华宇元典（{@code YuandianLawSource}）、
+ *       北大法宝（{@code PkulawLawSource}）；</li>
+ *   <li>本类只负责：抽条号 / 法名 → 逐源召回（单源失败降级） → 回标校验法名 →
+ *       统一加权重排 → 截回 topK；</li>
+ *   <li>当只启用本地数据源时，召回参数（fetchK、searchFloor）与返回顺序
+ *       与改造前完全一致，评测基线不受影响。</li>
  * </ol>
- *
- * <p>【2026-11-26 第五轮】扩池解耦 + 法名正则收紧：</p>
- * <ol>
- *   <li>【核心】扩池（fetchK）不再依赖"是否抽到条号 / 法名"，改为对所有查询统一放大。
- *       旧逻辑下"人身损害赔偿中残疾赔偿金怎么计算？"这类既无条号、又无法名的口语化提问只召回 topK 条，
- *       期望法条只要在稠密或稀疏任一路排到第 6 名，就根本不进入融合，直接被淘汰。
- *       RRF 是按各路名次融合的，只有把候选池拉大，靠后但在另一路靠前的切片才有机会进 Top5。</li>
- *   <li>裸法名正则新增 (?<![违合非不司]) 负向后行断言，避免"个人信息被违法"里的"违法"被当成法名
- *       （旧版本正是靠这个误抽凑巧触发了扩池，属于运气，不能依赖）。</li>
- *   <li>非精确模式（无条号、也无经校验的法名）仍按原水位召回后截回 topK 条，返回条数不变。</li>
- * </ol>
- * <p>注意：普通语义查询（不带条号、不带明确法名）现在也会多召回候选再截回 topK，
- * 融合结果的名次会随候选池变化，评测基线请以本轮结果为准重跑。</p>
- *
- * <p>【2026-11-26 第六轮】非精确查询也加法名重合加权：</p>
- * <ol>
- *   <li>【核心】此前只有 exactMode（查询带条号或经校验法名）才重排，占绝大多数的口语化提问
- *       直接按融合原始分截回 topK。而 RRF 融合后只剩"名次分"（相邻名次约差 0.016），
- *       查询与法名的字面重合信息在融合中丢失，导致《个人信息保护法》这类与查询字面
- *       高度重合的专法，反而排在泛泛而谈的通用大法之后。</li>
- *   <li>新增 overlapBonus：按"查询与法名剔除通用词后的最长公共子串长度"线性加权
- *       （每字 0.02、上限 0.08），并扣减法名过长带来的信噪比衰减；对所有查询生效，
- *       精确模式下再叠加条号 / 法名命中权重。</li>
- *   <li>剔除"赔偿 / 责任 / 纠纷"这类通用词后再匹配，避免它们把国家赔偿法、
- *       刑事赔偿解释等噪声法条一起抬上来。</li>
- * </ol>
- * <p>注意：本轮起非精确查询的返回顺序也会变化（原本是融合原始序），
- * 评测基线请以本轮结果为准重跑。</p>
  */
 @Slf4j
 @Service
 @ConditionalOnProperty(name = "agent.domain.name", havingValue = "law")
 public class LawRetrievalService {
 
-    @Autowired
-    @Qualifier("lawCaseEmbeddingStore")
-    private MilvusV2EmbeddingStore contractStore;
-
-    @Autowired
-    private EmbeddingModel embeddingModel;
+    /** 所有已注册的数据源：本地向量库始终在内，元典 / 法宝按配置条件装配。 */
+    @Autowired(required = false)
+    private List<ILawDataSource> lawDataSources;
 
     /** 查询里的条号：第二百九十一条 */
     private static final Pattern QUERY_ARTICLE = Pattern.compile("第[一二三四五六七八九十百千零]+条");
@@ -103,10 +69,6 @@ public class LawRetrievalService {
     /** 精确匹配加权重排的权重 */
     private static final double ARTICLE_HIT_BONUS = 0.20;
     private static final double LAW_NAME_HIT_BONUS = 0.10;
-    /** 扩召回上限，避免一次拉太多低分项 */
-    private static final int MAX_FETCH_K = 30;
-    /** 扩召回倍数：fetchK = min(max(topK, topK * EXPAND_FACTOR), MAX_FETCH_K) */
-    private static final int EXPAND_FACTOR = 6;
 
     // ==================== 第六轮：查询-法名字面重合加权 ====================
 
@@ -145,69 +107,60 @@ public class LawRetrievalService {
                     + "|中华人民共和国|最高人民法院|最高人民检察院");
 
     /**
-     * 根据问题检索相关法条
+     * 根据问题检索相关法条（聚合所有已启用数据源后统一重排）。
      */
     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
         long tSearch = System.currentTimeMillis();
-        // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
+        // 恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
         // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
         double floor = (minScore != null) ? minScore : 0.4;
 
         String articleNo = extractArticleNo(query);
         String rawLawName = extractLawName(query);
-
-        // 条号 / 法名仍然用于后面的精确匹配重排，不再用来决定是否扩池
+        // 条号 / 法名用于后面的精确匹配重排，也用于告诉本地源放宽分数下限
         boolean broadMode = articleNo != null || rawLawName != null;
 
-        // 【第五轮·核心改动】扩池对所有查询生效：
-        // 旧写法 fetchK = broadMode ? min(topK*6, 30) : topK，
-        // 让"人身损害赔偿…怎么计算"这类无条号无法名的提问只召回 5 条，
-        // RRF 融合前候选池就太小，靠后但在另一路靠前的切片根本没机会进来。
-        int fetchK = Math.min(Math.max(topK, topK * EXPAND_FACTOR), MAX_FETCH_K);
-        double searchFloor = broadMode ? Math.max(floor - 0.15, 0.2) : floor;
+        List<ILawDataSource> sources = (lawDataSources == null) ? List.of() : lawDataSources;
 
-        Embedding emb = embeddingModel.embed(query).content();
-        MilvusV2EmbeddingSearchRequest req = MilvusV2EmbeddingSearchRequest.milvusBuilder()
-                .queryEmbedding(emb)        // 稠密向量，走向量路
-                .query(query)               // 原始文本，走 BM25 路
-                .maxResults(fetchK)
-                .minScore(searchFloor)
+        LawQuery lawQuery = LawQuery.builder()
+                .keyword(query)
+                .articleNo(articleNo)
+                .lawName(rawLawName)
+                .topK(topK)
+                .minScore(floor)
+                .broadSearch(broadMode)
                 .build();
 
-        EmbeddingSearchResult<TextSegment> result = contractStore.search(req);
-
-        List<RetrievedClause> clauses = result.matches().stream()
-                .map(m -> {
-                    Metadata meta = m.embedded().metadata();
-                    return new RetrievedClause(
-                            m.embedded().text(),
-                            meta.getString("lawName"),
-                            meta.getString("articleNo"),
-                            meta.getString("chapter"),
-                            meta.getString("sourceUrl"),
-                            m.score(),
-                            meta.getString("docType"),
-                            meta.getString("effectiveDate"),
-                            meta.getString("effectiveDateType"),
-                            meta.getString("validityStatus"),
-                            meta.getString("documentType"),
-                            meta.getString("practiceArea")
-                    );
-                })
-                .toList();
+        // 逐源召回：任何单源异常都被降级处理，不影响其他源与主链路
+        List<RetrievedClause> candidates = new ArrayList<>();
+        for (ILawDataSource src : sources) {
+            if (src == null || !src.enabled()) {
+                continue;
+            }
+            try {
+                List<RetrievedClause> part = src.search(lawQuery);
+                if (part != null && !part.isEmpty()) {
+                    candidates.addAll(part);
+                    log.debug("数据源 {} 召回 {} 条", src.name(), part.size());
+                }
+            } catch (Exception e) {
+                log.warn("数据源 {} 检索失败，已降级: {}", src.name(), e.getMessage());
+                ReviewTrace.error("检索·源失败", e, "source", src.name(), "query", query);
+            }
+        }
 
         // 回标校验：粗抽的法名必须能在召回候选的 lawName 里找到，否则视为误抽
-        String lawName = verifyLawName(rawLawName, articleNo, clauses);
+        String lawName = verifyLawName(rawLawName, articleNo, candidates);
         // 只有查询带条号或经校验的法名时才启用精确匹配重排
         boolean exactMode = articleNo != null || lawName != null;
 
-        log.info("法务检索: query={}, topK={}, fetchK={}, exactMode={}, articleNo={}, lawName={}",
-                query, topK, fetchK, exactMode, articleNo, lawName);
+        log.info("法务检索: query={}, topK={}, sources={}, candidates={}, exactMode={}, articleNo={}, lawName={}",
+                query, topK, sources.size(), candidates.size(), exactMode, articleNo, lawName);
 
-        // 【第六轮】不再区分精确 / 非精确：非精确查询也按"查询-法名字面重合"重排，
+        // 不再区分精确 / 非精确：非精确查询也按"查询-法名字面重合"重排，
         // 精确查询在此基础上再叠加条号 / 法名命中权重。
         // 重合度全为 0 时 boost 退化为原始 score，等价于原序（sorted 稳定）。
-        List<RetrievedClause> ranked = clauses.stream()
+        List<RetrievedClause> ranked = candidates.stream()
                 .sorted(Comparator.comparingDouble(
                         (RetrievedClause c) -> boost(c, query, articleNo, lawName)).reversed())
                 .limit(topK)
@@ -220,37 +173,11 @@ public class LawRetrievalService {
                         overlapBonus(query, c.getLawName()), boost(c, query, articleNo, lawName));
             }
         }
-        // 【全链路追溯】向量检索环节：候选数、命中数、逐条明细（限 12 条），用于定位 topK 截断抖动
-        ReviewTrace.span("检索·向量", tSearch, "query", query, "topK", topK, "fetchK", fetchK,
-                "exactMode", exactMode, "candidates", clauses.size(), "hits", ranked.size(),
-                "refs", refBrief(ranked));
+        // 【全链路追溯】检索环节：数据源数、候选数、命中数、逐条明细（限 12 条），用于定位截断抖动
+        ReviewTrace.span("检索·聚合", tSearch, "query", query, "topK", topK, "sources", sources.size(),
+                "candidates", candidates.size(), "hits", ranked.size(),
+                "exactMode", exactMode, "refs", TraceRefs.refBrief(ranked));
         return ranked;
-    }
-
-    /** 追溯辅助：把重排结果拼成“法名 条号(分数)”短串（限 12 条）。 */
-    private static String refBrief(List<RetrievedClause> list) {
-        if (list == null || list.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        int n = 0;
-        for (RetrievedClause c : list) {
-            if (c == null) {
-                continue;
-            }
-            if (n >= 12) {
-                sb.append("|…");
-                break;
-            }
-            if (n > 0) {
-                sb.append("|");
-            }
-            sb.append(c.getLawName() == null ? "" : c.getLawName())
-                    .append(" ").append(c.getArticleNo() == null ? "" : c.getArticleNo())
-                    .append("(").append(String.format("%.3f", c.getScore())).append(")");
-            n++;
-        }
-        return sb.toString();
     }
 
     /**

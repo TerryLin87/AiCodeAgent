@@ -9,6 +9,7 @@ import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.IStreamChatCallback;
 import com.zlh.aiagent.recorder.TokenUsageRecorder;
 import com.zlh.aiagent.utils.CancellationToken;
+import com.zlh.aiagent.utils.MdcContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -221,6 +222,9 @@ public class DeepSeekModel implements ChatModel {
         if (cancelToken != null) cancelToken.throwIfCancelled();
         try {
             JSONObject requestBody = buildChatRequestJson(chatRequest, callType, model, false);
+            // 模型请求原文落盘（messages 全量）：排查“模型到底看到的是什么”
+            log.info("[LLM] --> traceId={} model={} callType={} request={}",
+                    MdcContext.traceId(), model, callType, requestBody.toJSONString());
             Request httpRequest = new Request.Builder()
                     .url(apiUrl)
                     .header("Authorization", "Bearer " + apiKey)
@@ -262,9 +266,9 @@ public class DeepSeekModel implements ChatModel {
                     throw new ModelUnavailableException("DeepSeek API error " + response.code() + ": " + body);
                 }
                 String responseBody = response.body() != null ? response.body().string() : "{}";
-                if (log.isDebugEnabled()) {
-                    log.debug("DeepSeek raw response(model={}): {}", model, responseBody);
-                }
+                // 模型响应原文落盘，替代原先仅在 DEBUG 才可见的写法
+                log.info("[LLM] <-- traceId={} model={} response={}",
+                        MdcContext.traceId(), model, responseBody);
                 return parseResponse(responseBody, callType, sessionId, model);
             }
         } catch (IOException e) {

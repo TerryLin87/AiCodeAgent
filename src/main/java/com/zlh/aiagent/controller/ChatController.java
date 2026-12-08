@@ -11,6 +11,7 @@ import com.zlh.aiagent.service.common.CodeAgentLoopService;
 import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.CancellationToken;
+import com.zlh.aiagent.utils.MdcContext;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
@@ -151,7 +152,9 @@ public class ChatController {
         }
 
         String finalSessionId1 = sessionId;
-        new Thread(() -> {
+        // 用 MdcContext.wrap 包装：在请求线程（此处）即快照 MDC，SSE 子线程执行时恢复，
+        // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId
+        new Thread(MdcContext.wrap(() -> {
             try {
                 agentLoopService.streamExecute(finalSessionId, message, new IAgentStreamCallback() {
                     private final ObjectMapper mapper = new ObjectMapper();
@@ -225,7 +228,7 @@ public class ChatController {
                 } catch (Exception ignore) {}
                 emitter.complete();
             }
-        }, "sse-chat-" + finalSessionId).start();
+        }), "sse-chat-" + finalSessionId).start();
 
         return emitter;
     }

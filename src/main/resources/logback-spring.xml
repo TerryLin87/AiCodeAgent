@@ -67,6 +67,34 @@
         <appender-ref ref="REVIEW_SIFT" />
     </logger>
 
+    <!-- ==================== MCP 报文（含心跳噪声过滤） ====================
+         MCP 客户端每 30s 一次的 ping、一次 server/discover、一次 notifications/initialized
+         在排业务问题时只是噪声（实测一次 45 分钟运行里 96 条 MCP 报文有 93 条是 ping）。
+         这里把 MCP 报文单独落一个文件，并在该 appender 上挂 McpNoiseFilter 丢弃上述三类，
+         只保留 initialize / tools/list / tools/call 等有排查价值的报文；
+         同时把 MCP 相关 logger 设为 additivity=false，避免噪声溢出到 agent.log。
+    -->
+    <appender name="MCP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/mcp.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/mcp.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>7</maxHistory>
+        </rollingPolicy>
+        <filter class="com.zlh.aiagent.logging.McpNoiseFilter" />
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- langchain4j 的 MCP 客户端 + 本项目 MCP 调用器：报文只进 MCP_FILE -->
+    <logger name="dev.langchain4j.mcp" level="INFO" additivity="false">
+        <appender-ref ref="MCP_FILE" />
+    </logger>
+    <logger name="com.zlh.aiagent.tools.McpToolInvoker" level="INFO" additivity="false">
+        <appender-ref ref="MCP_FILE" />
+    </logger>
+
     <!-- 业务日志 -->
     <logger name="com.zlh.aiagent" level="INFO" />
 

@@ -17,6 +17,7 @@ import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.CancellationToken;
+import com.zlh.aiagent.utils.ReviewTrace;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -275,6 +276,9 @@ public class CodeAgentLoopService {
     }
 
     public String doExecute(String sessionId, String userMessage, CancellationToken cancelToken) {
+        // 全链路追溯：复用 TraceIdFilter 在请求线程写入的 traceId，
+        // 后续模型 / 工具 / 检索 / MCP 的埋点都会挂到同一条 trace 上
+        boolean traceBegun = ensureTrace("agent-chat");
         log.info("Agent 开始执行: session={}, message={}", sessionId, userMessage);
         long startTime = System.currentTimeMillis();
 
@@ -294,7 +298,10 @@ public class CodeAgentLoopService {
             //    assistant.chat 走 AiServices 内部链，不会直接走我们的 doChat(token) 重载——
             //    因此同步路径的取消是"轮询式"的：规划前、压缩前、反思前等节点检查。
             //    如果需要细粒度中断同步工具循环，必须改走流式工具循环（C-3 下一阶段）。
+            long modelStart = ReviewTrace.mark();
             String response = assistant.chat(sessionId, finalUserMessage);
+            ReviewTrace.span("model_chat", modelStart, "session", sessionId,
+                    "len", response == null ? 0 : response.length());
 
             checkCancelled(cancelToken);
 
@@ -324,13 +331,30 @@ public class CodeAgentLoopService {
 
         } catch (CancellationToken.CancelledException ce) {
             log.info("会话 {} 执行被取消，不持久化本轮结果", sessionId);
+            ReviewTrace.event("cancelled", "session", sessionId, "path", "sync");
             throw ce;
         } catch (Exception e) {
             log.error("Agent 执行异常", e);
+            ReviewTrace.error("doExecute", e, "session", sessionId);
             return "Agent 执行失败: " + e.getMessage() + "\n\n建议: " + getRecoverySuggestion(e);
         } finally {
+            if (traceBegun) {
+                ReviewTrace.end("session", sessionId, "path", "sync");
+            }
             cleanupPendingContext(sessionId);
         }
+    }
+
+    /**
+     * 确保当前线程有一条追溯上下文：已存在（如嵌套调用）则复用不新建，
+     * 返回是否由本次调用开启，供 finally 中对称地结束，避免误关父链路。
+     */
+    private boolean ensureTrace(String scene) {
+        if (ReviewTrace.active()) {
+            return false;
+        }
+        ReviewTrace.begin(scene);
+        return true;
     }
 
     //endregion
@@ -612,6 +636,9 @@ public class CodeAgentLoopService {
     private void doStreamExecute(String sessionId, String userMessage,
                                  IAgentStreamCallback callback,
                                  CancellationToken cancelToken) {
+        // 全链路追溯：SSE 子线程里重新挂上 traceId（由 ChatController 透传进来），
+        // 使流式路径的模型 / 工具 / 检索埋点与请求入口同属一条 trace
+        boolean traceBegun = ensureTrace("agent-stream");
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
         resetToolsForSession(sessionId);
@@ -733,13 +760,18 @@ public class CodeAgentLoopService {
 
         } catch (CancellationToken.CancelledException ce) {
             log.info("流式会话 {} 执行被取消", sessionId);
+            ReviewTrace.event("cancelled", "session", sessionId, "path", "stream");
             callback.onError(ce);
             return;
         } catch (Exception e) {
             log.error("流式执行异常", e);
+            ReviewTrace.error("doStreamExecute", e, "session", sessionId);
             callback.onError(e);
             return;
         } finally {
+            if (traceBegun) {
+                ReviewTrace.end("session", sessionId, "path", "stream");
+            }
             cleanupPendingContext(sessionId);
         }
 
@@ -1062,6 +1094,8 @@ public class CodeAgentLoopService {
             for (IIntentHandler handler : intentHandlers) {
                 if (handler.matches(finalUserMessage)) {
                     log.info("意图命中: handler={}", handler.getName());
+                    ReviewTrace.event("intent_hit", "session", sessionId,
+                            "handler", handler.getName());
 
                     // 流式场景：若该意图声明了承接的子 Agent，则交给外层真流式执行（逐 token 下发）
                     if (streamCallback != null) {

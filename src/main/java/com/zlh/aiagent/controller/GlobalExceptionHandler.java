@@ -1,6 +1,7 @@
 package com.zlh.aiagent.controller;
 
 import com.zlh.aiagent.data.common.http.AgentResponse;
+import com.zlh.aiagent.utils.MdcContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,8 +28,10 @@ public class GlobalExceptionHandler {
     /** 兜底：不向前端暴露内部堆栈 */
     @ExceptionHandler(Exception.class)
     public ResponseEntity handleOther(Exception e) {
-        log.error("请求处理失败", e);
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "服务内部错误，请稍后重试");
+        String traceId = MdcContext.traceId();
+        log.error("请求处理失败 traceId={}", traceId, e);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error",
+                "服务内部错误，请稍后重试（traceId=" + traceId + "）");
     }
 
     private ResponseEntity build(HttpStatus status, String code, String message) {

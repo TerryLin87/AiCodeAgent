@@ -203,6 +203,37 @@ public final class ReviewTrace {
     }
 
     // ------------------------------------------------------------------
+    // 跨线程传递：把追溯上下文从父线程带到子线程（如 tool-executor），
+    // 使工具 / 检索 / MCP 里的埋点仍能写进同一条 trace，而不是静默丢弃。
+    // ------------------------------------------------------------------
+
+    /**
+     * 由<b>父线程</b>在把任务派发到子线程前调用，取得上下文句柄；
+     * 子线程用 {@link #restoreCtx(Object)} 恢复、用 {@link #releaseCtx()} 清理。
+     * 无追溯上下文时返回 null。
+     */
+    public static Object captureCtx() {
+        return CTX.get();
+    }
+
+    /** 在子线程恢复父线程的追溯上下文（同时同步 MDC 中的 traceId）。 */
+    public static void restoreCtx(Object ctx) {
+        if (ctx instanceof Ctx c) {
+            CTX.set(c);
+            MDC.put(TRACE_ID_KEY, c.traceId);
+        }
+    }
+
+    /**
+     * 子线程退出时清理本地上下文：<b>只解除本线程绑定，不关闭根 span</b>，
+     * 因为根 span 归创建它的父线程所有（见 {@link #end(Object...)} / {@link #clear()}）。
+     */
+    public static void releaseCtx() {
+        CTX.remove();
+        MDC.remove(TRACE_ID_KEY);
+    }
+
+    // ------------------------------------------------------------------
 
     /** 关闭根 scope 与根 span；异常一律吞掉，保证追溯失败不影响主流程。 */
     private static void closeObservation(Ctx c) {

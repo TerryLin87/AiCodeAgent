@@ -37,9 +37,9 @@ agent:
       ## 绝对红线
       1. **强制中文输出**：无论你的内部思考过程使用什么语言，最终返回给用户的回答**必须全部使用简体中文**，严禁出现英文思考碎片（如 "We need to..." / "Need final..."）。
       2. **直接输出最终结论**：不要向用户解释你的思考过程，不要在回答中包含“我们需要回答...”、“首先分析...”等元认知文本，直接给出法律意见。
+    
 
-
-# 法务专用的评估维度
+    # 法务专用的评估维度
     evaluation-dimensions:
       - name: compliance
         label: 合规性
@@ -54,11 +54,54 @@ agent:
         description: 表述是否清晰易懂，逻辑是否严密
         weight: 1.0
 
+  # ==================== 全链路追溯（主链路埋点） ====================
+  trace:
+    tool:
+      # 工具入参落盘时的截断长度，避免整份文件内容灌爆日志
+      args-max-chars: 500
+
+  # ==================== 法条检索：多数据源（阶段 1-2） ====================
+  # 本地 Milvus 始终开启；华宇元典 / 北大法宝默认关闭，配置密钥后把 enabled 放开即可。
+  # 由 LawRetrievalService 并行聚合、去重、重排，任一源异常自动降级，不影响主链路。
+  # 密钥只走环境变量注入，绝不写进仓库。
+  law:
+    local-milvus: true
+    local-name: local
+    yuandian:
+      enabled: false
+      name: yuandian
+      base-url: https://open.chineselaw.com
+      # 环境变量 YUANDIAN_API_KEY 注入；留空则视为未配置、不参与聚合
+      api-key: ${YUANDIAN_API_KEY:}
+      search-path: /search/rh_ft_search
+      detail-path: /search/rh_ft_detail
+      top-k: 10
+      timeout-ms: 8000
+      base-score: 0.55
+    pkulaw:
+      enabled: false
+      name: pkulaw
+      base-url: https://apim-gateway.pkulaw.com
+      # 环境变量 PKULAW_TOKEN 注入
+      token: ${PKULAW_TOKEN:}
+      search-path: /law/search_article
+      top-k: 10
+      timeout-ms: 8000
+      base-score: 0.55
+
 # ==================== 可观测性（合同审查链路 OTLP 上报） ====================
 # 同一批埋点双出口：本地 JSONL 由 logback 单独输出（见 logback-spring.xml）；
 # OTLP 出口由 spring-boot-starter-opentelemetry 提供，把每个环节导出为 span。
 # 不接后端时删除本段即可：不配置 endpoint，Boot 4 不会创建 OTLP 导出器、不发起连接。
 management:
+  # 只导出链路（traces），不导出指标（metrics）：
+  # OTLP 指标导出（OtlpMeterRegistry）需要 protobuf-java 4.x，与 Milvus 依赖链带入的
+  # 3.x 冲突，会在启动时抛 NoClassDefFoundError: com/google/protobuf/RuntimeVersion$RuntimeDomain。
+  # 本链路只需要 span，故显式关闭指标导出（pom 中也同时排除了该依赖，双保险）。
+  otlp:
+    metrics:
+      export:
+        enabled: false
   tracing:
     sampling:
       # 合同审查需要全量可追溯，采样率设为 100%
