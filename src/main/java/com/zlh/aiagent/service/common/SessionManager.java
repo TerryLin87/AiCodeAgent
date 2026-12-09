@@ -264,7 +264,7 @@ public class SessionManager {
             try {
                 session.replaceChatMemory(messages);
                 sessionStore.put(session);
-                log.info("会话 {} 的 ChatMemory 已被压缩替换，新消息数: {}", sessionId, messages != null ? messages.size() : 0);
+                log.info("会话 {} 的记忆已更新，当前消息数: {}", sessionId, messages != null ? messages.size() : 0);
             } finally {
                 lock.unlock();
             }

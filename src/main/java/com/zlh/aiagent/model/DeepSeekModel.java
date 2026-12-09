@@ -204,6 +204,9 @@ public class DeepSeekModel implements ChatModel {
 
     public ChatResponse doChatWithRetry(ChatRequest request, CallType callType, String sessionId,
                                         String model, CancellationToken cancelToken) {
+        // 同步调用同样要对齐 traceId：合同审查等链路不会经过 streamChat 的入口自愈，
+        // 且前置 span 结束可能清空 MDC，这里补一次，保证 [LLM] -->/<-- 能按 traceId 检索
+        MdcContext.ensure();
         IOException lastException = null;
         for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
             if (cancelToken != null) cancelToken.throwIfCancelled();

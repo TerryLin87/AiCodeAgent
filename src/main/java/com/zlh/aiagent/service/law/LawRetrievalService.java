@@ -3,6 +3,7 @@ package com.zlh.aiagent.service.law;
 import com.zlh.aiagent.data.law.LawQuery;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.instances.ILawDataSource;
+import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.ReviewTrace;
 import com.zlh.aiagent.utils.TraceRefs;
 import lombok.extern.slf4j.Slf4j;
@@ -110,6 +111,9 @@ public class LawRetrievalService {
      * 根据问题检索相关法条（聚合所有已启用数据源后统一重排）。
      */
     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
+        // 多源召回前对齐 traceId：合同审查链路的前置 span 可能清空 MDC，
+        // 这里补一次，使“法务检索”日志与后续聚合落盘用同一个 traceId
+        MdcContext.ensure();
         long tSearch = System.currentTimeMillis();
         // 恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
         // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。

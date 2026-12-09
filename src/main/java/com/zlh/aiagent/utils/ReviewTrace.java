@@ -287,7 +287,18 @@ public final class ReviewTrace {
                             kv[i + 1] == null ? "" : String.valueOf(kv[i + 1]));
                 }
             }
-            o.start().stop();
+            // 观测的生命周期由 registry 内的处理器管理，scope 关闭时可能还原/清空 MDC；
+            // 这里保护业务 traceId：埋点不应影响普通日志的 traceId 展示
+            String mdcTrace = MDC.get(TRACE_ID_KEY);
+            try {
+                o.start().stop();
+            } finally {
+                if (mdcTrace == null) {
+                    MDC.remove(TRACE_ID_KEY);
+                } else {
+                    MDC.put(TRACE_ID_KEY, mdcTrace);
+                }
+            }
         } catch (Exception ignore) {
             // ignore：观测失败不影响主流程
         }

@@ -12,6 +12,7 @@ import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.RiskReportParser;
 import com.zlh.aiagent.utils.ReviewTrace;
 import com.zlh.aiagent.utils.TraceHeaderInterceptor;
@@ -258,6 +259,8 @@ public class ContractReviewAgentService {
     // 核心公共流水线：统一编排、双轮审查、token 累加、落库、导出
     // =========================================================================================
     private ReviewPipelineResult executeReviewPipeline(String filePath, Consumer<String> progressCallback) {
+        // 流水线入口对齐 traceId：若 MDC 被上游组件清空、但追溯上下文仍在，这里自愈
+        MdcContext.ensure();
         // 0. token 累加器：整条流水线共用，三次大模型调用都往里累加
         int[] tokenAcc = new int[]{0, 0};
         // 未判定规则提示：覆盖度补判后仍未返回的规则，会在结论段留痕，不静默当作“无风险”

@@ -55,10 +55,22 @@ public final class MdcContext {
         MDC.remove(TRACE_ID);
     }
 
-    /** 读取当前 traceId，取不到返回 "-"。 */
+    /**
+     * 读取当前 traceId，取不到返回 "-"。
+     *
+     * <p>读取时自愈：长链路中 MDC 可能被第三方组件（tracing bridge 等）清空，
+     * 只要 {@link ReviewTrace} 的 ThreadLocal 上下文还在，就顺手补回 MDC，
+     * 保证每一行读取 traceId 的日志（如 [LLM] -->）都能拿到正确值。</p>
+     */
     public static String traceId() {
         String id = MDC.get(TRACE_ID);
-        return id == null ? "-" : id;
+        if (id == null) {
+            id = ReviewTrace.current();
+            if (id != null && !"-".equals(id)) {
+                MDC.put(TRACE_ID, id);
+            }
+        }
+        return (id == null || "-".equals(id)) ? "-" : id;
     }
 
     /**
