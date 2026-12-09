@@ -12,6 +12,7 @@ import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.CancellationToken;
 import com.zlh.aiagent.utils.MdcContext;
+import com.zlh.aiagent.utils.LogSanitizer;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
@@ -75,6 +76,8 @@ public class ChatController {
                     sessionId = "session-" + UUID.randomUUID().toString().substring(0, 8);
                 }
 
+                log.info("[chat] 收到对话请求: session={}, message={}", sessionId, abbreviate(LogSanitizer.mask(request.getMessage()), 200));
+
                 // 执行 Agent 逻辑
                 String aiResponse = agentLoopService.execute(sessionId, request.getMessage());
 
@@ -114,6 +117,7 @@ public class ChatController {
         String sessionId = req.getSessionId() != null && !req.getSessionId().isBlank()
                 ? req.getSessionId()
                 : UUID.randomUUID().toString();
+        log.info("[chat] 收到带引用对话请求: session={}, message={}", sessionId, abbreviate(LogSanitizer.mask(req.getMessage()), 200));
         try {
             return agentLoopService.executeWithCitations(sessionId, req.getMessage());
         } catch (CancellationToken.CancelledException ce) {
@@ -142,6 +146,7 @@ public class ChatController {
             sessionId = "session-" + UUID.randomUUID().toString().substring(0,8);
         }
         String finalSessionId = sessionId;
+        log.info("[chat] 收到流式对话请求: session={}, message={}", finalSessionId, abbreviate(LogSanitizer.mask(message), 200));
 
         // 客户端断开/超时/出错时，自动取消后端正在执行的请求
         Runnable cancelTask = () -> agentLoopService.cancelBySession(finalSessionId);
@@ -198,6 +203,7 @@ public class ChatController {
                         try {
                             // 只提取本轮正文 [ref:...] 真正引用到的法条，与同步接口口径一致
                             List<Citation> citations = agentLoopService.extractCitations(finalSessionId1, fullText);
+                            log.info("[chat] 推送引用: session={}, count={}", finalSessionId1, citations.size());
 
                             // 把引用和完成信号一起通过 result 事件推给前端
                             Map<String, Object> resultData = new HashMap<>();
@@ -280,6 +286,14 @@ public class ChatController {
     @GetMapping("/health")
     public Map<String, Object> health() {
         return Map.of("status", "ok");
+    }
+
+    /**
+     * 日志用截断，避免超长用户消息把单行日志撑爆。
+     */
+    private static String abbreviate(String s, int max) {
+        if (s == null) return "";
+        return s.length() > max ? s.substring(0, max) + "…(共 " + s.length() + " 字符)" : s;
     }
 
     /**

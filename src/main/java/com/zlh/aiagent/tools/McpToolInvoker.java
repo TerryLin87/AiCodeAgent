@@ -79,6 +79,8 @@ public class McpToolInvoker implements IMcpToolInvoker {
                     ))
                     .addHeader("Content-Type", "application/json")
                     .addHeader("Accept", "application/json, text/event-stream")
+                    // 透传链路 ID：MCP Server 若支持，可将本请求日志挂到同一条 trace
+                    .addHeader("X-Trace-Id", traceId)
                     .build();
 
             long start = System.currentTimeMillis();

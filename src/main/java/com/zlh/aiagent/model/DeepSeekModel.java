@@ -8,7 +8,9 @@ import com.zlh.aiagent.data.common.execeptions.ModelUnavailableException;
 import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.IStreamChatCallback;
 import com.zlh.aiagent.recorder.TokenUsageRecorder;
+import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.utils.CancellationToken;
+import com.zlh.aiagent.utils.LogSanitizer;
 import com.zlh.aiagent.utils.MdcContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -32,6 +34,7 @@ import okhttp3.sse.EventSourceListener;
 import okhttp3.sse.EventSources;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
@@ -80,6 +83,18 @@ public class DeepSeekModel implements ChatModel {
     @Autowired
     @Qualifier("agentSessionObjectMapper")
     private ObjectMapper objectMapper;
+
+    /**
+     * LLM 报文落盘策略（同步与流式共用）：
+     * full=完整请求/响应 JSON；summary=只记条数/长度等摘要；off=不记。
+     * 生产环境可切 summary 控制日志量，排障时临时切 full。
+     */
+    @Value("${agent.trace.llm-payload:full}")
+    private String llmPayloadMode;
+
+    /** 日志 PII 脱敏开关（身份证/手机号/银行卡/邮箱）；排障确需原文时临时设 false。 */
+    @Value("${agent.trace.mask-pii:true}")
+    private boolean maskPii;
 
     private DeepSeekModel(Builder builder) {
         this.apiUrl = StringUtils.hasText(builder.apiUrl) ? builder.apiUrl : DEFAULT_API_URL;
@@ -221,10 +236,10 @@ public class DeepSeekModel implements ChatModel {
                                     CancellationToken cancelToken) throws RetryableException {
         if (cancelToken != null) cancelToken.throwIfCancelled();
         try {
+            long requestStartMs = System.currentTimeMillis();
             JSONObject requestBody = buildChatRequestJson(chatRequest, callType, model, false);
             // 模型请求原文落盘（messages 全量）：排查“模型到底看到的是什么”
-            log.info("[LLM] --> traceId={} model={} callType={} request={}",
-                    MdcContext.traceId(), model, callType, requestBody.toJSONString());
+            logLlmRequest(callType, model, false, requestBody);
             Request httpRequest = new Request.Builder()
                     .url(apiUrl)
                     .header("Authorization", "Bearer " + apiKey)
@@ -266,8 +281,8 @@ public class DeepSeekModel implements ChatModel {
                 }
                 String responseBody = response.body() != null ? response.body().string() : "{}";
                 // 模型响应原文落盘，替代原先仅在 DEBUG 才可见的写法
-                log.info("[LLM] <-- traceId={} model={} response={}",
-                        MdcContext.traceId(), model, responseBody);
+                logLlmResponse(callType, model, false,
+                        System.currentTimeMillis() - requestStartMs, -1, responseBody, 0);
                 return parseResponse(responseBody, callType, sessionId, model);
             } finally {
                 if (cancelHook != null) {
@@ -310,13 +325,20 @@ public class DeepSeekModel implements ChatModel {
         final List<ToolExecutionRequest.Builder> toolBuilders = new ArrayList<>();
         final List<StringBuilder> argBuffers = new ArrayList<>();
         final long timeoutSec = callType.getTimeoutSeconds();
-        final String sessionId = null;
+        // 流式调用发生在工具执行/Agent 线程上，会话上下文已由 resetToolsForSession 写入；
+        // 取不到时退回 null（token 指标记 unknown，不影响主流程）
+        final String sessionId = ToolCallGuard.getCurrentSession();
+        final StringBuilder contentBuffer = new StringBuilder();
+        final long[] firstTokenAt = {0};
+        final long requestStartMs = System.currentTimeMillis();
 
         final AtomicReference<EventSource> sourceRef = new AtomicReference<>();
         final AtomicReference<OkHttpClient> clientRef = new AtomicReference<>();
 
         try {
             JSONObject reqBody = buildChatRequestJson(chatRequest, callType, model, true);
+            // 流式请求与同步路径同口径落盘：排查“流式下模型到底看到了什么”
+            logLlmRequest(callType, model, true, reqBody);
             Request httpReq = new Request.Builder()
                     .url(apiUrl)
                     .header("Authorization", "Bearer " + apiKey)
@@ -358,7 +380,8 @@ public class DeepSeekModel implements ChatModel {
                             }
                             if ("[DONE]".equals(data)) {
                                 if (finished.compareAndSet(false, true)) {
-                                    finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType);
+                                    finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType,
+                                            contentBuffer, requestStartMs, firstTokenAt);
                                 }
                                 return;
                             }
@@ -378,6 +401,10 @@ public class DeepSeekModel implements ChatModel {
 //                                }
                                 Object contentVal = delta.get("content");
                                 if (contentVal != null && !contentVal.toString().isBlank()) {
+                                    if (firstTokenAt[0] == 0) {
+                                        firstTokenAt[0] = System.currentTimeMillis();
+                                    }
+                                    contentBuffer.append(contentVal);
                                     callback.onToken(contentVal.toString());
                                 }
                                 JSONArray arr = delta.getJSONArray("tool_calls");
@@ -409,13 +436,19 @@ public class DeepSeekModel implements ChatModel {
                         @Override
                         public void onClosed(EventSource es) {
                             if (finished.compareAndSet(false, true)) {
-                                finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType);
+                                finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType,
+                                        contentBuffer, requestStartMs, firstTokenAt);
                             }
                         }
 
                         @Override
                         public void onFailure(EventSource es, Throwable t, Response response) {
                             if (!finished.compareAndSet(false, true)) return;
+                            // 流式失败同样落盘，保证“模型返回了啥/为什么失败”可查
+                            log.warn("[LLM] <-- traceId={} model={} callType={} stream=true cost={}ms error={}",
+                                    MdcContext.traceId(), model, callType,
+                                    System.currentTimeMillis() - requestStartMs,
+                                    t != null ? t.toString() : "SSE 连接中断");
                             // 如果是被我们主动 cancel 的，且令牌已取消，回调取消而非错误
                             if (cancelToken != null && cancelToken.isCancelled()) {
                                 callback.onError(new CancellationToken.CancelledException("请求已取消"));
@@ -466,7 +499,8 @@ public class DeepSeekModel implements ChatModel {
 
     private void finishStream(CountDownLatch done, IStreamChatCallback callback,
                               List<ToolExecutionRequest.Builder> builders, List<StringBuilder> argBuffers,
-                              String model, String sessionId, CallType callType) {
+                              String model, String sessionId, CallType callType,
+                              StringBuilder content, long startMs, long[] firstTokenAt) {
         List<ToolExecutionRequest> toolCalls = new ArrayList<>();
         for (int i = 0; i < builders.size(); i++) {
             builders.get(i).arguments(argBuffers.get(i).toString());
@@ -475,12 +509,65 @@ public class DeepSeekModel implements ChatModel {
                 toolCalls.add(req);
             }
         }
+        // 流式完整响应（含工具调用）落盘：与同步路径同一 helper 控制 full/summary/off
+        logLlmResponse(callType, model, true,
+                System.currentTimeMillis() - startMs,
+                firstTokenAt[0] > 0 ? firstTokenAt[0] - startMs : -1,
+                content == null ? "" : content.toString(), toolCalls.size());
         breakerFor(model).onSuccess(0, TimeUnit.NANOSECONDS);
         if (!toolCalls.isEmpty()) {
             callback.onCompleteToolCalls(toolCalls);
         }
         callback.onComplete();
         done.countDown();
+    }
+
+    // ================================================================
+    // LLM 报文日志（均由 agent.trace.llm-payload 控制：full | summary | off）
+    // ================================================================
+
+    private boolean llmPayloadOff() {
+        return "off".equalsIgnoreCase(llmPayloadMode);
+    }
+
+    private boolean llmPayloadFull() {
+        return !llmPayloadOff() && !"summary".equalsIgnoreCase(llmPayloadMode);
+    }
+
+    /** 请求原文落盘；summary 模式只记结构摘要，避免生产日志被 prompt 全量撑爆。 */
+    private void logLlmRequest(CallType callType, String model, boolean stream, JSONObject body) {
+        if (llmPayloadOff()) return;
+        if (llmPayloadFull()) {
+            log.info("[LLM] --> traceId={} model={} callType={} stream={} request={}",
+                    MdcContext.traceId(), model, callType, stream, maskIfNeeded(body.toJSONString()));
+        } else {
+            JSONArray messages = body.getJSONArray("messages");
+            JSONArray tools = body.getJSONArray("tools");
+            log.info("[LLM] --> traceId={} model={} callType={} stream={} messages={} chars={} tools={}",
+                    MdcContext.traceId(), model, callType, stream,
+                    messages == null ? 0 : messages.size(),
+                    messages == null ? 0 : messages.toJSONString().length(),
+                    tools == null ? 0 : tools.size());
+        }
+    }
+
+    /** 响应原文落盘；summary 模式只记长度与工具调用数。firstTokenMs<0 表示非流式/未统计。 */
+    private void logLlmResponse(CallType callType, String model, boolean stream,
+                                long costMs, long firstTokenMs, String content, int toolCallCount) {
+        if (llmPayloadOff()) return;
+        String safe = content == null ? "" : content;
+        if (llmPayloadFull()) {
+            log.info("[LLM] <-- traceId={} model={} callType={} stream={} cost={}ms firstToken={}ms toolCalls={} response={}",
+                    MdcContext.traceId(), model, callType, stream, costMs, firstTokenMs, toolCallCount, maskIfNeeded(safe));
+        } else {
+            log.info("[LLM] <-- traceId={} model={} callType={} stream={} cost={}ms firstToken={}ms toolCalls={} len={}",
+                    MdcContext.traceId(), model, callType, stream, costMs, firstTokenMs, toolCallCount, safe.length());
+        }
+    }
+
+    /** 按开关对日志文本做 PII 掩码。 */
+    private String maskIfNeeded(String s) {
+        return maskPii ? LogSanitizer.mask(s) : s;
     }
 
     // ================================================================

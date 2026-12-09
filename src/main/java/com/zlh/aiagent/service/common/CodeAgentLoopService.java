@@ -521,6 +521,17 @@ public class CodeAgentLoopService {
                 if (c != null) citations.add(c);
             }
         }
+        // 引用提取结果落盘：回答里真正引用了哪些法条（法名+条号），
+        // 与检索阶段「检索·聚合」对账，可定位“检索到但未引用 / 引用了不存在的 id”
+        List<String> cited = citations.stream()
+                .map(c -> (c.getLawName() == null ? "" : c.getLawName())
+                        + " 第" + (c.getArticleNo() == null ? "?" : c.getArticleNo()) + "条")
+                .toList();
+        log.info("[CITATION] session={} requested={} resolved={} refs={}",
+                sessionId, ids.size(), citations.size(), cited);
+        ReviewTrace.event("引用·提取", "session", sessionId,
+                "requested", ids.size(), "resolved", citations.size(),
+                "refs", String.join("|", cited));
         return citations;
     }
 
@@ -696,6 +707,8 @@ public class CodeAgentLoopService {
             checkCancelled(cancelToken);
 
             // ★ 核心：直接调用流式接口
+            long modelStart = ReviewTrace.mark();
+            final long[] firstTokenAt = {0};
             dev.langchain4j.service.TokenStream tokenStream = assistant.chatStream(sessionId, finalUserMessage);
 
             final CountDownLatch latch = new CountDownLatch(1);
@@ -705,6 +718,7 @@ public class CodeAgentLoopService {
             tokenStream
                     .onPartialResponse(token -> {
                         if (cancelToken != null && cancelToken.isCancelled()) return;
+                        if (firstTokenAt[0] == 0) firstTokenAt[0] = System.currentTimeMillis();
                         fullText.append(token);
                         buffer.append(token);
 
@@ -755,10 +769,19 @@ public class CodeAgentLoopService {
                 return;
             }
 
+            // 流式模型环节埋点：耗时 / 首 token 延迟 / 输出长度，与同步路径 model_chat 同口径
+            ReviewTrace.span("model_chat", modelStart, "session", sessionId,
+                    "len", fullText.length(),
+                    "firstTokenMs", firstTokenAt[0] > 0 ? firstTokenAt[0] - modelStart : -1,
+                    "path", "stream");
+
             // 持久化长期记忆
             longTermMemoryService.storeMemory(sessionId, "user", userMessage);
             longTermMemoryService.storeMemory(sessionId, "assistant", fullText.toString());
             sessionManager.replaceSessionMemory(sessionId, session.getMessages());
+
+            // 在 trace 上下文内回调完成：引用提取等下游日志/埋点仍能归属到同一条 trace
+            callback.onDone(fullText.toString());
 
         } catch (CancellationToken.CancelledException ce) {
             log.info("流式会话 {} 执行被取消", sessionId);
@@ -772,12 +795,11 @@ public class CodeAgentLoopService {
             return;
         } finally {
             if (traceBegun) {
-                ReviewTrace.end("session", sessionId, "path", "stream");
+                ReviewTrace.end("session", sessionId, "path", "stream",
+                        "responseLen", fullText.length());
             }
             cleanupPendingContext(sessionId);
         }
-
-        callback.onDone(fullText.toString());
     }
 
     private ChatRequest buildChatRequest(AgentSession session, String userMessage) {

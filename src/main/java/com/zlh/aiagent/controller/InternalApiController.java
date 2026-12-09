@@ -5,6 +5,7 @@ import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.service.law.LawRetrievalService;
 import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.utils.LogSanitizer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -48,10 +49,12 @@ public class InternalApiController {
         }
 
         List<Map<String, Object>> result = new ArrayList<>();
+        List<String> refIds = new ArrayList<>();
         for (RetrievedClause c : clauses) {
             // ★ 关键：写入引用缓存。本接口跑在 Tomcat 线程，没有会话 ThreadLocal，
             // 只能写全区桶（sessionId=null）；主流程读取时会本会话桶 miss 后回退全局桶。
             agentTools.cacheCitation(null, c.getSourceId(), c);
+            refIds.add(c.getSourceId());
 
             Map<String, Object> map = new HashMap<>();
             map.put("refId", c.getSourceId());
@@ -63,6 +66,9 @@ public class InternalApiController {
             map.put("sourceUrl", c.getSourceUrl());
             result.add(map);
         }
+        // MCP 回调检索日志：入参、命中数、引用 id，与主链路「检索·聚合/引用·登记」对账
+        log.info("[internal] search-laws query={}, hits={}, refIds={}",
+                LogSanitizer.mask(query), clauses.size(), refIds);
         return result;
     }
 
@@ -73,6 +79,7 @@ public class InternalApiController {
         if (rules.isEmpty()) {
             rules = playbookRuleRepository.findByContractType("采购合同"); // 兜底
         }
+        log.info("[internal] get-playbook contractType={}, rules={}", contractType, rules.size());
         return rules.stream().map(r -> {
             Map<String, Object> map = new HashMap<>();
             map.put("clauseType", r.getClauseType());

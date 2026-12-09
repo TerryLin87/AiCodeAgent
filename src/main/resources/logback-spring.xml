@@ -9,16 +9,27 @@
         </encoder>
     </appender>
 
+    <!-- 业务日志：按天 + 按大小滚动，总量封顶；异步写盘避免磁盘 IO 阻塞请求线程 -->
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>logs/agent.log</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/agent.%d{yyyy-MM-dd}.log</fileNamePattern>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>logs/agent.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
             <maxHistory>7</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
         </rollingPolicy>
         <encoder>
             <pattern>${LOG_PATTERN}</pattern>
             <charset>UTF-8</charset>
         </encoder>
+    </appender>
+
+    <!-- 异步包装：neverBlock=true 表示队列满时丢弃新日志而非阻塞业务线程（可用性优先） -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="FILE" />
     </appender>
 
     <!-- ==================== 合同审查全链路追溯（JSONL） ====================
@@ -28,12 +39,14 @@
          说明：encoder 只输出 %msg%n —— 每条日志本身就是完整 JSON 对象，因此文件即标准 JSONL。
     -->
 
-    <!-- 1) 按天汇总 -->
+    <!-- 1) 按天汇总（按天+大小滚动，总量封顶；JSONL 保持同步写保证行序） -->
     <appender name="REVIEW_SUMMARY" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>logs/review/review-all.jsonl</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/review/review-all.%d{yyyy-MM-dd}.jsonl</fileNamePattern>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>logs/review/review-all.%d{yyyy-MM-dd}.%i.jsonl</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
             <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
         </rollingPolicy>
         <encoder>
             <pattern>%msg%n</pattern>
@@ -76,9 +89,11 @@
     -->
     <appender name="MCP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>logs/mcp.log</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/mcp.%d{yyyy-MM-dd}.log</fileNamePattern>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>logs/mcp.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
             <maxHistory>7</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
         </rollingPolicy>
         <filter class="com.zlh.aiagent.logging.McpNoiseFilter" />
         <encoder>
@@ -87,12 +102,26 @@
         </encoder>
     </appender>
 
-    <!-- langchain4j 的 MCP 客户端 + 本项目 MCP 调用器：报文只进 MCP_FILE -->
-    <logger name="dev.langchain4j.mcp" level="INFO" additivity="false">
+    <!-- MCP 报文同样异步写盘，避免 MCP 客户端线程被磁盘 IO 拖慢 -->
+    <appender name="ASYNC_MCP_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
         <appender-ref ref="MCP_FILE" />
+    </appender>
+
+    <!-- langchain4j 的 MCP 客户端 + 本项目 MCP 调用器：报文只进 MCP_FILE -->
+    <!-- 注意：langchain4j 1.x 的 MCP 客户端实际 logger 名是 "MCP"（报文行前缀可见），
+         不单独声明的话报文会漏进 agent.log（心跳 ping 刷屏），且 mcp.log 永远为空、
+         McpNoiseFilter 也不会生效。dev.langchain4j.mcp 保留兼容未来版本改名。 -->
+    <logger name="MCP" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_MCP_FILE" />
+    </logger>
+    <logger name="dev.langchain4j.mcp" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_MCP_FILE" />
     </logger>
     <logger name="com.zlh.aiagent.tools.McpToolInvoker" level="INFO" additivity="false">
-        <appender-ref ref="MCP_FILE" />
+        <appender-ref ref="ASYNC_MCP_FILE" />
     </logger>
 
     <!-- 业务日志 -->
@@ -105,6 +134,6 @@
 
     <root level="INFO">
         <appender-ref ref="CONSOLE" />
-        <appender-ref ref="FILE" />
+        <appender-ref ref="ASYNC_FILE" />
     </root>
 </configuration>
