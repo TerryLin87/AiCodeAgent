@@ -44,6 +44,10 @@ public class LawRetrievalService {
     @Autowired(required = false)
     private List<ILawDataSource> lawDataSources;
 
+    /** Cross-Encoder 精排（可选）：enabled=true 时才装配，默认 null 保持纯本地排序。 */
+    @Autowired(required = false)
+    private LawRerankService lawRerankService;
+
     /** 查询里的条号：第二百九十一条 */
     private static final Pattern QUERY_ARTICLE = Pattern.compile("第[一二三四五六七八九十百千零]+条");
     /** 查询里的书名号法名：《中华人民共和国刑事诉讼法》 */
@@ -164,11 +168,23 @@ public class LawRetrievalService {
         // 不再区分精确 / 非精确：非精确查询也按"查询-法名字面重合"重排，
         // 精确查询在此基础上再叠加条号 / 法名命中权重。
         // 重合度全为 0 时 boost 退化为原始 score，等价于原序（sorted 稳定）。
-        List<RetrievedClause> ranked = candidates.stream()
-                .sorted(Comparator.comparingDouble(
-                        (RetrievedClause c) -> boost(c, query, articleNo, lawName)).reversed())
-                .limit(topK)
-                .toList();
+        Comparator<RetrievedClause> byBoost = Comparator.comparingDouble(
+                (RetrievedClause c) -> boost(c, query, articleNo, lawName)).reversed();
+
+        List<RetrievedClause> ranked;
+        if (lawRerankService != null) {
+            // 精排需要比 topK 更宽的候选池：先按本地加权排序取池，再由 Cross-Encoder 重排
+            List<RetrievedClause> pool = candidates.stream()
+                    .sorted(byBoost)
+                    .limit(lawRerankService.poolSize(topK, candidates.size()))
+                    .toList();
+            ranked = lawRerankService.rerank(query, pool, topK);
+        } else {
+            ranked = candidates.stream()
+                    .sorted(byBoost)
+                    .limit(topK)
+                    .toList();
+        }
 
         if (log.isDebugEnabled()) {
             for (RetrievedClause c : ranked) {

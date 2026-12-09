@@ -68,6 +68,21 @@ public class ContractLedgerController {
     }
 
     /**
+     * 全局待复核工作台：跨合同汇总待复核风险（律师首页“收件箱”）。
+     *
+     * <p>支持分页与风险等级过滤（riskLevel=HIGH/MEDIUM/LOW），返回结果按
+     * 高→中→低、最新审查优先排序，并附带全局待复核统计。每条风险带上
+     * 合同摘要（甲乙方、审查时间、报告文件名），前端无需再逐条反查。</p>
+     */
+    @GetMapping("/risks/pending")
+    public Map<String, Object> pendingRisks(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String riskLevel) {
+        return riskReviewService.pendingInbox(page, size, riskLevel);
+    }
+
+    /**
      * 单条风险复核：采纳 / 忽略 / 重新打回待复核。
      *
      * <p>请求体：{@code {"status":"ACCEPTED|IGNORED|PENDING", "reviewer":"张三", "comment":"..."}}。

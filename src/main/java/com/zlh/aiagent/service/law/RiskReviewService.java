@@ -1,12 +1,18 @@
 package com.zlh.aiagent.service.law;
 
+import com.zlh.aiagent.data.entity.law.ContractInfo;
 import com.zlh.aiagent.data.entity.law.RiskItem;
+import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +21,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 风险项复核服务：把 AI 检出的风险项交给律师做“采纳 / 忽略”处置。
@@ -35,6 +42,9 @@ public class RiskReviewService {
 
     @Autowired
     private RiskItemRepository riskItemRepository;
+
+    @Autowired
+    private ContractInfoRepository contractInfoRepository;
 
     /**
      * 单条复核：更新状态、复核人、复核意见。
@@ -115,6 +125,69 @@ public class RiskReviewService {
         // 复核完成度：已处置（采纳+忽略）/ 总数，保留一位小数
         double progress = total == 0 ? 0.0 : (accepted + ignored) * 100.0 / total;
         m.put("progressPercent", Math.round(progress * 10.0) / 10.0);
+        return m;
+    }
+
+    /**
+     * 全局待复核收件箱：跨合同汇总 PENDING 风险，按 高→中→低、最新审查优先 排序。
+     *
+     * <p>风险项只存 contractId，收件箱需要展示甲乙方与审查时间，这里按页内 id
+     * 批量补齐合同信息，避免逐条查库（N+1）。</p>
+     */
+    public Map<String, Object> pendingInbox(int page, int size, String riskLevel) {
+        int safePage = Math.max(0, page - 1);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        String level = (riskLevel == null || riskLevel.isBlank())
+                ? null : riskLevel.trim().toUpperCase(Locale.ROOT);
+
+        Page<RiskItem> p = riskItemRepository.findPendingInbox(level, PageRequest.of(safePage, safeSize));
+
+        // 批量补齐合同摘要，避免 N+1 查询
+        Set<Long> contractIds = p.getContent().stream()
+                .map(RiskItem::getContractId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ContractInfo> contractMap = contractIds.isEmpty()
+                ? Map.of()
+                : contractInfoRepository.findAllById(contractIds).stream()
+                        .collect(Collectors.toMap(ContractInfo::getId, c -> c, (a, b) -> a));
+
+        List<Map<String, Object>> items = new ArrayList<>(p.getContent().size());
+        for (RiskItem risk : p.getContent()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("risk", risk);
+            ContractInfo contract = contractMap.get(risk.getContractId());
+            if (contract != null) {
+                Map<String, Object> brief = new LinkedHashMap<>();
+                brief.put("contractId", contract.getId());
+                brief.put("filePath", contract.getFilePath());
+                brief.put("partyA", contract.getPartyA());
+                brief.put("partyB", contract.getPartyB());
+                brief.put("reviewTime", contract.getReviewTime());
+                brief.put("reportFileName", contract.getReportFileName());
+                item.put("contract", brief);
+            }
+            items.add(item);
+        }
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("total", p.getTotalElements());
+        m.put("page", safePage + 1);
+        m.put("size", safeSize);
+        m.put("totalPages", p.getTotalPages());
+        m.put("filterRiskLevel", level);
+        m.put("stats", pendingStats());
+        m.put("list", items);
+        return m;
+    }
+
+    /** 待复核总量与分级统计（收件箱角标 / 首页看板用）。 */
+    public Map<String, Object> pendingStats() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("total", riskItemRepository.countPending(null));
+        m.put("high", riskItemRepository.countPending("HIGH"));
+        m.put("medium", riskItemRepository.countPending("MEDIUM"));
+        m.put("low", riskItemRepository.countPending("LOW"));
         return m;
     }
 

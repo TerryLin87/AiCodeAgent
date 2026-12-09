@@ -265,15 +265,21 @@ java -jar target/ai-agent-demo-*.jar --spring.profiles.active=law
 curl -X POST http://localhost:8001/api/chat \
   -H "Content-Type: application/json" \
   -H "X-API-Key: test-api-key-123" \
-  -d '{"message": "帮我搜索用户登录相关的代码"}'
+  -d '{"message": "帮我搜索用户登录相关的代码", "requestId": "req-20261209-001"}'
 ```
+
+`requestId` 为可选的客户端幂等 ID：同一 ID 在 TTL（默认 10 分钟）内只执行一次，
+重试会直接回放首次结果；相同 ID 的并发请求返回 409。不传则保持原行为。
 
 ### 流式对话（SSE）
 
 ```bash
-curl -N "http://localhost:8001/api/chat/stream?message=帮我搜索用户登录相关的代码&sessionId=session-abc123" \
+curl -N "http://localhost:8001/api/chat/stream?message=帮我搜索用户登录相关的代码&sessionId=session-abc123&requestId=req-20261209-002" \
   -H "X-API-Key: test-api-key-123"
 ```
+
+流式接口同样支持 `requestId`：同一 ID 在途时重复请求会立即收到 `error` 事件并结束，
+不会重复执行、重复计费。
 
 | 事件名 | 含义 |
 | --- | --- |
@@ -342,8 +348,8 @@ curl http://localhost:8001/actuator/prometheus
 - [x] 模型分层路由
 - [x] 请求取消（CancellationToken）
 - [x] 双服务架构（大脑 + 手脚）
-- [ ] 请求幂等去重
-- [ ] Cross-Encoder 检索精排
+- [x] 请求幂等去重（requestId 回放 / 流式与合同审查单飞）
+- [x] Cross-Encoder 检索精排（可配置开启，失败自动降级）
 - [ ] 补充单元测试与 CI/CD
 
 ### 领域插件

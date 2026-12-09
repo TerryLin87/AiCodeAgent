@@ -1,5 +1,6 @@
 package com.zlh.aiagent.controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.common.AgentSession;
 import com.zlh.aiagent.data.common.Citation;
@@ -8,6 +9,7 @@ import com.zlh.aiagent.data.common.http.AgentResponse;
 import com.zlh.aiagent.data.common.http.ChatMessageRequest;
 import com.zlh.aiagent.instances.IAgentStreamCallback;
 import com.zlh.aiagent.service.common.CodeAgentLoopService;
+import com.zlh.aiagent.service.common.IdempotencyService;
 import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.CancellationToken;
@@ -43,16 +45,21 @@ public class ChatController {
 
     private final CodeAgentLoopService agentLoopService;
     private final SessionManager sessionManager;
+    private final IdempotencyService idempotencyService;
     private final RateLimiter rateLimiter;
     /** SSE 专用受管线程池，避免每次请求裸 new Thread */
     private final ThreadPoolTaskExecutor sseExecutor;
+    /** 幂等结果缓存/回放用的 JSON 编解码器 */
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public ChatController(CodeAgentLoopService agentLoopService,
                           SessionManager sessionManager,
+                          IdempotencyService idempotencyService,
                           RateLimiterRegistry rateLimiterRegistry,
                           @Qualifier("sseExecutor") ThreadPoolTaskExecutor sseExecutor) {
         this.agentLoopService = agentLoopService;
         this.sessionManager = sessionManager;
+        this.idempotencyService = idempotencyService;
         this.rateLimiter = rateLimiterRegistry.rateLimiter("chat");
         this.sseExecutor = sseExecutor;
     }
@@ -65,6 +72,29 @@ public class ChatController {
     @PostMapping
     public ResponseEntity<?> chat(@Valid @RequestBody ChatMessageRequest request) {
         long start = System.currentTimeMillis();
+
+        // 幂等：同一 requestId 在 TTL 内只执行一次；已完成的重试直接回放首次结果
+        String idemKey = IdempotencyService.key("chat:sync", request.getRequestId());
+        if (idemKey != null) {
+            IdempotencyService.Claim claim = idempotencyService.claim(idemKey);
+            if (!claim.acquired()) {
+                if (claim.alreadyDone() && claim.cachedPayload() != null) {
+                    try {
+                        Map<String, Object> cached = objectMapper.readValue(
+                                claim.cachedPayload(), new TypeReference<Map<String, Object>>() {});
+                        cached.put("deduplicated", true);
+                        log.info("[chat] 幂等回放: requestId={}", request.getRequestId());
+                        return ResponseEntity.ok(cached);
+                    } catch (Exception e) {
+                        log.warn("[chat] 幂等结果反序列化失败，拒绝重复请求: {}", e.getMessage());
+                    }
+                }
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                        "success", false,
+                        "deduplicated", true,
+                        "error", "相同请求正在处理中，请勿重复提交"));
+            }
+        }
 
         try {
             Map<String, Object> response = RateLimiter.decorateSupplier(rateLimiter, () -> {
@@ -94,14 +124,27 @@ public class ChatController {
                 return result;
             }).get();
 
+            if (idemKey != null) {
+                try {
+                    idempotencyService.complete(idemKey, objectMapper.writeValueAsString(response));
+                } catch (Exception e) {
+                    // 缓存失败不影响本次结果，但释放占用，避免后续重试被误拦截
+                    idempotencyService.release(idemKey);
+                    log.warn("[chat] 幂等结果缓存失败: {}", e.getMessage());
+                }
+            }
             return ResponseEntity.ok(response);
 
         } catch (RequestNotPermitted e) {
+            // 限流未真正执行，释放幂等占用，允许重试
+            idempotencyService.release(idemKey);
             log.warn("触发限流保护");
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .header("Retry-After", "1")
                     .body(Map.of("success", false, "error", "请求过于频繁，请稍后再试"));
         } catch (Exception e) {
+            // 执行失败/被取消：释放占用，客户端可用同一 requestId 重试
+            idempotencyService.release(idemKey);
             log.error("对话执行失败", e);
             boolean isCancelled = e instanceof CancellationToken.CancelledException;
             return ResponseEntity.status(isCancelled ? HttpStatus.OK : HttpStatus.INTERNAL_SERVER_ERROR)
@@ -140,13 +183,32 @@ public class ChatController {
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
     public SseEmitter streamChat(@RequestParam String message,
-                                 @RequestParam(required = false) String sessionId) {
-        SseEmitter emitter = new SseEmitter(300_000L);
+                                 @RequestParam(required = false) String sessionId,
+                                 @RequestParam(required = false) String requestId) {
         if(sessionId == null || sessionId.isBlank()){
             sessionId = "session-" + UUID.randomUUID().toString().substring(0,8);
         }
         String finalSessionId = sessionId;
-        log.info("[chat] 收到流式对话请求: session={}, message={}", finalSessionId, abbreviate(LogSanitizer.mask(message), 200));
+        log.info("[chat] 收到流式对话请求: session={}, message={}, requestId={}",
+                finalSessionId, abbreviate(LogSanitizer.mask(message), 200), requestId);
+
+        // 幂等单飞：同一 requestId 在途时直接拒绝，避免双击/重试造成双倍 token
+        String idemKey = IdempotencyService.key("chat:stream", requestId);
+        if (idemKey != null && !idempotencyService.claim(idemKey).acquired()) {
+            log.info("[chat] 重复流式请求已拦截: session={}, requestId={}", finalSessionId, requestId);
+            SseEmitter duplicate = new SseEmitter(10_000L);
+            try {
+                duplicate.send(SseEmitter.event().name("meta")
+                        .data("{\"sessionId\":\"" + escapeJson(finalSessionId) + "\"}", MediaType.APPLICATION_JSON));
+                duplicate.send(SseEmitter.event().name("error")
+                        .data("{\"msg\":\"相同请求正在处理中，请勿重复提交\"}", MediaType.APPLICATION_JSON));
+            } catch (Exception ignore) {
+            }
+            duplicate.complete();
+            return duplicate;
+        }
+
+        SseEmitter emitter = new SseEmitter(300_000L);
 
         // 客户端断开/超时/出错时，自动取消后端正在执行的请求
         Runnable cancelTask = () -> agentLoopService.cancelBySession(finalSessionId);
@@ -160,6 +222,8 @@ public class ChatController {
                     .data("{\"sessionId\":\"" + escapeJson(finalSessionId) + "\"}", MediaType.APPLICATION_JSON));
         } catch (IOException e) {
             emitter.complete();
+            // 首帧未发出：本次流实际未开始，释放单飞锁允许重试
+            idempotencyService.release(idemKey);
             return emitter;
         }
 
@@ -242,10 +306,14 @@ public class ChatController {
                             .data("{\"msg\":\"" + escapeJson(ex.getMessage()) + "\"}", MediaType.APPLICATION_JSON));
                 } catch (Exception ignore) {}
                 emitter.complete();
+            } finally {
+                // 单飞锁只保护“在途”阶段：结束后释放，允许用户主动重新发起
+                idempotencyService.release(idemKey);
             }
             }));
         } catch (RejectedExecutionException ree) {
             // 线程池队列已满：回错误事件并结束，避免请求悬挂
+            idempotencyService.release(idemKey);
             log.warn("SSE 线程池已满，拒绝请求: sessionId={}", finalSessionId1);
             try {
                 emitter.send(SseEmitter.event().name("error")

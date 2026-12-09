@@ -1,6 +1,8 @@
 package com.zlh.aiagent.jpa.law;
 
 import com.zlh.aiagent.data.entity.law.RiskItem;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +30,26 @@ public interface RiskItemRepository extends JpaRepository<RiskItem, Long> {
 
     /** 按合同文件名查（同一文件多次审查全部返回，最新在前） */
     List<RiskItem> findByFilePathOrderByCreateTimeDesc(String filePath);
+
+    /**
+     * 全局待复核收件箱：跨合同汇总 PENDING 风险（历史 null 状态视为 PENDING）。
+     *
+     * <p>排序：风险等级 高→中→低，同级按审查时间倒序（新检出的先处理）。
+     * level 为 null 时不按等级过滤。</p>
+     */
+    @Query("select r from RiskItem r "
+            + "where (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
+            + "and (:level is null or r.riskLevel = :level) "
+            + "order by case r.riskLevel "
+            + "when 'HIGH' then 0 when 'MEDIUM' then 1 when 'LOW' then 2 else 3 end, "
+            + "r.createTime desc, r.id desc")
+    Page<RiskItem> findPendingInbox(@Param("level") String level, Pageable pageable);
+
+    /** 待复核总量（level 为 null 时统计全部，否则统计该等级）。 */
+    @Query("select count(r) from RiskItem r "
+            + "where (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
+            + "and (:level is null or r.riskLevel = :level)")
+    long countPending(@Param("level") String level);
 
     /** 统计某次审查的风险条数 */
     long countByContractId(Long contractId);

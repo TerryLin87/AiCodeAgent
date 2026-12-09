@@ -11,6 +11,7 @@ import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.model.DeepSeekModel;
+import com.zlh.aiagent.service.common.IdempotencyService;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.RiskReportParser;
@@ -66,6 +67,10 @@ public class ContractReviewAgentService {
     @Autowired
     @Qualifier("sseExecutor")
     private ThreadPoolTaskExecutor sseExecutor;
+
+    /** 审查单飞锁：同一合同在途时拒绝重复提交，避免重复执行三次模型调用。 */
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     /** agentmcp 服务地址，取配置；默认本地 8082。 */
     @Value("${agent.contract.base-url:http://localhost:8082}")
@@ -184,6 +189,11 @@ public class ContractReviewAgentService {
      * 返回体 = 审查报告正文（不含 token 信息，token 已落库到 ContractInfo）。
      */
     public String reviewContract(String filePath) {
+        String reviewKey = IdempotencyService.key("contract-review", filePath);
+        if (!idempotencyService.claim(reviewKey).acquired()) {
+            log.info("[合同审查] 重复请求已拦截（同步）: file={}", filePath);
+            return "该合同正在审查中，请勿重复提交";
+        }
         ReviewTrace.begin("合同审查", MDC.get(ReviewTrace.TRACE_ID_KEY));
         try {
             ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {});
@@ -196,6 +206,8 @@ public class ContractReviewAgentService {
             ReviewTrace.error("同步审查异常", e);
             ReviewTrace.clear();
             return "审查失败: " + e.getMessage();
+        } finally {
+            idempotencyService.release(reviewKey);
         }
     }
 
@@ -204,6 +216,16 @@ public class ContractReviewAgentService {
      * result 事件里带 token 与结构化风险列表，前端可以直接展示。
      */
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
+        // 单飞：同一文件在途审查时拒绝重复提交（合同审查耗时且会重复调用三次模型）
+        String reviewKey = IdempotencyService.key("contract-review", filePath);
+        if (!idempotencyService.claim(reviewKey).acquired()) {
+            log.info("[合同审查] 重复请求已拦截（流式）: file={}", filePath);
+            try {
+                emitter.send(SseEmitter.event().name("error").data("该合同正在审查中，请勿重复提交"));
+                emitter.complete();
+            } catch (Exception ignore) {}
+            return;
+        }
         // 在请求线程取出父 traceId，带进异步审查线程，保证“一次请求 = 一个 traceId”
         String parentTraceId = MDC.get(ReviewTrace.TRACE_ID_KEY);
         try {
@@ -244,9 +266,14 @@ public class ContractReviewAgentService {
                     emitter.send(SseEmitter.event().name("error").data(e.getMessage()));
                     emitter.complete();
                 } catch (Exception ignore) {}
+            } finally {
+                // 审查结束释放单飞锁：同一合同后续允许重新审查
+                idempotencyService.release(reviewKey);
             }
             });
         } catch (RejectedExecutionException ree) {
+            // 线程池拒绝：释放单飞锁，允许客户端稍后重试
+            idempotencyService.release(reviewKey);
             log.warn("SSE 线程池已满，拒绝合同审查请求: file={}", filePath);
             try {
                 emitter.send(SseEmitter.event().name("error").data("系统繁忙，请稍后重试"));

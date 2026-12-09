@@ -67,6 +67,16 @@ agent:
   law:
     local-milvus: true
     local-name: local
+    # Cross-Encoder 精排（可选，默认关闭）：开启后先按本地加权取候选池
+    # （最多 max-candidates 条），再调用 SiliconFlow rerank 接口重排；
+    # 接口超时/失败自动降级为本地排序，不阻断检索。
+    # api-key 默认复用 application.yml 的 embedding.key，也可单独指定。
+    rerank:
+      enabled: false
+      base-url: https://api.siliconflow.cn/v1
+      model: BAAI/bge-reranker-v2-m3
+      max-candidates: 30
+      timeout-ms: 3000
     yuandian:
       enabled: false
       name: yuandian
