@@ -244,11 +244,17 @@ public class ContractLedgerController {
 
         // ★ 新增 token 统计
         Long monthTokens = repo.sumTotalTokensByReviewTimeBetween(monthStart, now);
-        Object[] promptCompletion = repo.sumPromptAndCompletionTokens(monthStart, now);
-        Long monthPrompt = (promptCompletion != null && promptCompletion.length > 0 && promptCompletion[0] != null)
-                ? ((Number) promptCompletion[0]).longValue() : 0L;
-        Long monthCompletion = (promptCompletion != null && promptCompletion.length > 1 && promptCompletion[1] != null)
-                ? ((Number) promptCompletion[1]).longValue() : 0L;
+        List<Object[]> promptCompletion = repo.sumPromptAndCompletionTokens(monthStart, now);
+        long monthPrompt = 0L;
+        long monthCompletion = 0L;
+
+        if (promptCompletion != null && !promptCompletion.isEmpty()) {
+            Object[] row = promptCompletion.get(0);
+            if (row != null && row.length >= 2) {
+                monthPrompt = (row[0] != null) ? ((Number) row[0]).longValue() : 0L;
+                monthCompletion = (row[1] != null) ? ((Number) row[1]).longValue() : 0L;
+            }
+        }
 
         Map<String, Object> m = new HashMap<>();
         m.put("totalContracts", total);

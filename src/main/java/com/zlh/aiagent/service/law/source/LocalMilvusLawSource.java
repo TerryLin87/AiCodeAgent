@@ -77,7 +77,20 @@ public class LocalMilvusLawSource implements ILawDataSource {
                 .minScore(searchFloor)
                 .build();
 
-        EmbeddingSearchResult<TextSegment> result = lawCaseEmbeddingStore.search(req);
+        EmbeddingSearchResult<TextSegment> result;
+        try {
+            result = lawCaseEmbeddingStore.search(req);
+        } catch (Exception e) {
+            // BM25 稀疏路异常（例如历史数据含非法 UTF-8 导致查询节点序列化失败）时，
+            // 不要让整次检索失败：退回纯稠密向量召回，保住语义检索可用性。
+            log.warn("本地混合检索失败，降级为稠密向量检索: {}", e.getMessage());
+            MilvusV2EmbeddingSearchRequest denseReq = MilvusV2EmbeddingSearchRequest.milvusBuilder()
+                    .queryEmbedding(emb)
+                    .maxResults(fetchK)
+                    .minScore(searchFloor)
+                    .build();
+            result = lawCaseEmbeddingStore.search(denseReq);
+        }
 
         return result.matches().stream()
                 .map(m -> {

@@ -112,7 +112,7 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
 
     /** 某段时间内的输入 / 输出 token 分布 */
     @Query("SELECT SUM(c.promptTokens), SUM(c.completionTokens) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
-    Object[] sumPromptAndCompletionTokens(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+    List<Object[]> sumPromptAndCompletionTokens(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     /** 按甲方汇总 token（找出 token 消耗最大的客户） */
     @Query("""
