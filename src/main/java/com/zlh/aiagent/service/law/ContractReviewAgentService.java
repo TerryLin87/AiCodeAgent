@@ -1168,6 +1168,13 @@ public class ContractReviewAgentService {
                 r.setContractId(info.getId());
                 r.setFilePath(filePath);
                 r.setCreateTime(now);
+                // 新检出的风险一律进入待复核，交给律师做采纳/忽略处置
+                if (r.getReviewStatus() == null || r.getReviewStatus().isBlank()) {
+                    r.setReviewStatus(RiskItem.STATUS_PENDING);
+                }
+                r.setReviewer(null);
+                r.setReviewComment(null);
+                r.setReviewTime(null);
             }
             riskItemRepository.saveAll(risks);
             log.info("结构化风险落库完成: contractId={}, count={}", info.getId(), risks.size());

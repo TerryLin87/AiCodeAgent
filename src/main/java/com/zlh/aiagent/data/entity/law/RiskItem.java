@@ -76,5 +76,30 @@ public class RiskItem {
     @Column(length = 64)
     private String ruleSetVersion;
 
+    /** 复核状态：待复核（新检出默认值）。 */
+    public static final String STATUS_PENDING = "PENDING";
+    /** 复核状态：已采纳（律师认可该风险，要求按建议修改）。 */
+    public static final String STATUS_ACCEPTED = "ACCEPTED";
+    /** 复核状态：已忽略（律师判定为误报或业务上可接受）。 */
+    public static final String STATUS_IGNORED = "IGNORED";
+
+    /**
+     * 复核状态：PENDING / ACCEPTED / IGNORED。
+     *
+     * <p>历史数据可能为 null，读取时一律按 PENDING 处理。</p>
+     */
+    @Column(length = 16)
+    private String reviewStatus;
+
+    /** 复核人（律师姓名或工号，由前端传入）。 */
+    private String reviewer;
+
+    /** 复核意见：采纳理由、忽略原因等。 */
+    @Column(columnDefinition = "TEXT")
+    private String reviewComment;
+
+    /** 复核时间（状态回到 PENDING 时清空）。 */
+    private LocalDateTime reviewTime;
+
     private LocalDateTime createTime;
 }

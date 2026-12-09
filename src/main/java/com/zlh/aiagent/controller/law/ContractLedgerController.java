@@ -4,6 +4,7 @@ import com.zlh.aiagent.data.entity.law.ContractInfo;
 import com.zlh.aiagent.data.entity.law.RiskItem;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
+import com.zlh.aiagent.service.law.RiskReviewService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -15,9 +16,13 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 @Slf4j
 @RestController
@@ -30,20 +35,116 @@ public class ContractLedgerController {
     @Autowired
     private RiskItemRepository riskItemRepository;
 
+    @Autowired
+    private RiskReviewService riskReviewService;
+
     /**
-     * 某次审查的结构化风险清单（高风险在前）。
+     * 某次审查的结构化风险清单（高→中→低）。
      *
-     * <p>供台账回看时渲染"风险卡片"并定位合同原文；实时审查时风险列表也会随 result 事件下发。</p>
+     * <p>供台账回看时渲染"风险卡片"并定位合同原文；同时返回复核进度
+     * （待复核 / 已采纳 / 已忽略 / 完成百分比）。可用 status 参数只取某一类，
+     * 便于前端做"只看待复核"的筛选视图。</p>
      */
     @GetMapping("/{id}/risks")
-    public Map<String, Object> risks(@PathVariable Long id) {
-        List<RiskItem> list = riskItemRepository.findByContractIdOrderByRiskLevelAscIdAsc(id);
+    public Map<String, Object> risks(@PathVariable Long id,
+                                     @RequestParam(required = false) String status) {
+        List<RiskItem> all = riskItemRepository.findByContractIdOrdered(id);
+        List<RiskItem> list = all;
+        if (status != null && !status.isBlank()) {
+            String wanted = status.trim().toUpperCase(Locale.ROOT);
+            list = all.stream()
+                    .filter(r -> wanted.equals(RiskReviewService.statusOf(r)))
+                    .toList();
+        }
         Map<String, Object> m = new HashMap<>();
         m.put("total", list.size());
         m.put("high", list.stream().filter(r -> "HIGH".equals(r.getRiskLevel())).count());
         m.put("medium", list.stream().filter(r -> "MEDIUM".equals(r.getRiskLevel())).count());
         m.put("low", list.stream().filter(r -> "LOW".equals(r.getRiskLevel())).count());
+        // 复核进度始终按“该合同全部风险项”统计，不受 status 筛选影响
+        m.put("review", riskReviewService.summarize(all));
         m.put("list", list);
+        return m;
+    }
+
+    /**
+     * 单条风险复核：采纳 / 忽略 / 重新打回待复核。
+     *
+     * <p>请求体：{@code {"status":"ACCEPTED|IGNORED|PENDING", "reviewer":"张三", "comment":"..."}}。
+     * 采纳/忽略必须提供复核人，满足律所审计追溯要求。</p>
+     */
+    @PutMapping("/risks/{riskId}/review")
+    public Map<String, Object> reviewRisk(@PathVariable Long riskId,
+                                          @RequestBody(required = false) Map<String, String> body) {
+        Map<String, String> req = body == null ? Map.of() : body;
+        try {
+            RiskItem updated = riskReviewService.review(
+                    riskId, req.get("status"), req.get("reviewer"), req.get("comment"));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("success", true);
+            m.put("risk", updated);
+            m.put("review", riskReviewService.summarize(
+                    riskItemRepository.findByContractIdOrdered(updated.getContractId())));
+            return m;
+        } catch (IllegalArgumentException | NoSuchElementException e) {
+            return Map.of("success", false, "message", e.getMessage());
+        }
+    }
+
+    /**
+     * 批量复核：一次处置同一审查记录下的多条风险。
+     *
+     * <p>请求体：{@code {"riskIds":[1,2,3], "status":"ACCEPTED", "reviewer":"张三", "comment":"..."}}。
+     * 全部 id 校验通过才落库，避免部分成功导致台账进度不一致。</p>
+     */
+    @PostMapping("/{id}/risks/batch-review")
+    public Map<String, Object> batchReviewRisks(@PathVariable Long id,
+                                                @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> req = body == null ? Map.of() : body;
+        try {
+            List<Long> ids = parseRiskIds(req.get("riskIds"));
+            List<RiskItem> updated = riskReviewService.reviewBatch(
+                    id, ids, asText(req.get("status")), asText(req.get("reviewer")),
+                    asText(req.get("comment")));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("success", true);
+            m.put("count", updated.size());
+            m.put("review", riskReviewService.summarize(
+                    riskItemRepository.findByContractIdOrdered(id)));
+            return m;
+        } catch (IllegalArgumentException | NoSuchElementException e) {
+            return Map.of("success", false, "message", e.getMessage());
+        }
+    }
+
+    /**
+     * 结构化审查报告导出（JSON）：台账详情 + 规则集版本 + 风险清单 + 复核进度。
+     *
+     * <p>与 Word 报告互补：Word 面向客户交付，本接口面向系统集成（OA / 案件管理），
+     * 字段稳定，可直接落入第三方系统。</p>
+     */
+    @GetMapping("/{id}/report")
+    public Map<String, Object> structuredReport(@PathVariable Long id) {
+        ContractInfo info = repo.findById(id).orElse(null);
+        if (info == null) {
+            return Map.of("success", false, "message", "审查记录不存在: " + id);
+        }
+        List<RiskItem> risks = riskItemRepository.findByContractIdOrdered(id);
+        Map<String, Object> tokens = new LinkedHashMap<>();
+        tokens.put("prompt", info.getPromptTokens());
+        tokens.put("completion", info.getCompletionTokens());
+        tokens.put("total", info.getTotalTokens());
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("success", true);
+        m.put("contractId", id);
+        m.put("filePath", info.getFilePath());
+        m.put("reportFileName", info.getReportFileName());
+        m.put("playbookVersion", info.getPlaybookVersion());
+        m.put("reviewTime", info.getReviewTime());
+        m.put("tokens", tokens);
+        m.put("summary", riskReviewService.summarize(risks));
+        m.put("risks", risks);
         return m;
     }
 
@@ -172,5 +273,35 @@ public class ContractLedgerController {
 
     private static String blankToNull(String s) {
         return (s == null || s.isBlank()) ? null : s;
+    }
+
+    /** 解析批量复核的 riskIds：容忍数字/字符串混传，非法值直接报错。 */
+    private static List<Long> parseRiskIds(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException("riskIds 不能为空");
+        }
+        List<Long> ids = new ArrayList<>(list.size());
+        for (Object o : list) {
+            if (o == null) {
+                continue;
+            }
+            String s = String.valueOf(o).trim();
+            if (s.isEmpty()) {
+                continue;
+            }
+            try {
+                ids.add(Long.parseLong(s));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("riskIds 含非法值: " + s);
+            }
+        }
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("riskIds 不能为空");
+        }
+        return ids;
+    }
+
+    private static String asText(Object o) {
+        return o == null ? null : String.valueOf(o);
     }
 }
