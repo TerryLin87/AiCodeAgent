@@ -84,11 +84,16 @@ public class ToolCallAspect {
             Future<Object> future = toolExecutor.submit(() -> {
                 MdcContext.restore(mdcSnapshot);
                 ReviewTrace.restoreCtx(traceCtx);
+                // 子线程看不到父线程的 ThreadLocal，必须显式传播会话上下文，
+                // 否则工具体内 traced()/checkToolCall() 拿到的 sessionId 为 null，
+                // 工具轨迹与工作记忆步骤状态将永远不被记录
+                ToolCallGuard.setCurrentSession(sessionId);
                 try {
                     return pjp.proceed();
                 } catch (Throwable t) {
                     throw new ExecutionException(t);
                 } finally {
+                    ToolCallGuard.clearCurrentSession();
                     ReviewTrace.releaseCtx();
                     MdcContext.clear();
                 }

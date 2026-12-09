@@ -162,6 +162,10 @@ public class CodeAgentLoopService {
     @Value("${agent.reflexion.max-duration-ms:30000}")
     private long reflexionMaxDurationMs;
 
+    /** 强信号关键词自动路由（默认关闭，见 application.yml agent.subagent.auto-route）。 */
+    @Value("${agent.subagent.auto-route:false}")
+    private boolean subAgentAutoRoute;
+
     private volatile boolean shuttingDown = false;
 
     //endregion
@@ -446,7 +450,7 @@ public class CodeAgentLoopService {
 
                     try {
                         checkCancelled(effectiveToken);
-                        agentTools.clearCitationCache();
+                        agentTools.clearCitationCache(sessionId);
 
                         String rawContent = doExecute(sessionId, userMessage, effectiveToken);
 
@@ -507,8 +511,8 @@ public class CodeAgentLoopService {
                 if (!trimmed.isEmpty()) ids.add(trimmed);
             }
         }
-        // ★ 修改：传入 sessionId 获取当前会话的缓存
-        Map<String, RetrievalResult> cache = agentTools.getCitationCache();
+        // 只取本会话（含 MCP 全局桶）的引用缓存，并发会话之间互不影响
+        Map<String, RetrievalResult> cache = agentTools.citationsOf(sessionId);
         List<Citation> citations = new ArrayList<>();
         for (String id : ids) {
             RetrievalResult r = cache.get(id);
@@ -527,8 +531,8 @@ public class CodeAgentLoopService {
     private String sanitizeHallucinatedLaws(String sessionId, String answer) {
         if (answer == null || answer.isBlank()) return answer;
 
-        // ★ 修改：传入 sessionId 获取当前会话的合法法名白名单
-        Set<String> validLaws = agentTools.getCitationCache().values().stream()
+        // 本会话 + MCP 全局桶的合法法名白名单，并发会话互不影响
+        Set<String> validLaws = agentTools.citationsOf(sessionId).values().stream()
                 .map(r -> r.getMetadata("lawName"))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -642,7 +646,7 @@ public class CodeAgentLoopService {
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
         resetToolsForSession(sessionId);
-        agentTools.clearCitationCache();
+        agentTools.clearCitationCache(sessionId);
         StringBuilder fullText = new StringBuilder();
 
         try {
@@ -674,16 +678,14 @@ public class CodeAgentLoopService {
                 return;
             }
 
-            // 命中子Agent但无流式实现：逐字回放同步结果
+            // 命中子Agent但无流式实现：分块回放同步结果
+            // （逐字符 + 10ms 休眠会让 1000 字答案卡 10 秒，这里按块下发）
             if (prep.subAgentResult != null) {
                 String subContent = prep.subAgentResult;
-                for (char c : subContent.toCharArray()) {
+                int chunkSize = 24;
+                for (int i = 0; i < subContent.length(); i += chunkSize) {
                     checkCancelled(cancelToken);
-                    callback.onToken(String.valueOf(c));
-                    try { Thread.sleep(10); } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new CancellationToken.CancelledException("请求已取消");
-                    }
+                    callback.onToken(subContent.substring(i, Math.min(subContent.length(), i + chunkSize)));
                 }
                 callback.onDone(subContent);
                 return;
@@ -1080,8 +1082,8 @@ public class CodeAgentLoopService {
 
         checkCancelled(cancelToken);
 
-        // 5. 长期记忆检索
-        List<MemoryDocument> relevantMemories = longTermMemoryService.retrieveRelevantMemories(userMessage, 3);
+        // 5. 长期记忆检索（默认按会话隔离，避免跨用户召回）
+        List<MemoryDocument> relevantMemories = longTermMemoryService.retrieveRelevantMemories(sessionId, userMessage, 3);
         pendingMemoryContext.put(sessionId, formatMemoryContext(relevantMemories));
 
         checkCancelled(cancelToken);
@@ -1123,6 +1125,41 @@ public class CodeAgentLoopService {
                 }
             }
             log.info("无意图 Handler 命中，走 MCP 主链路");
+        }
+
+        // 7. 可选：强信号关键词自动路由（默认关闭）。
+        //    与 Handler 不同，这里不感知具体业务；命中强信号才委托子 Agent，
+        //    未命中保持 result 为空，继续走 MCP 主链路。
+        if (subAgentAutoRoute) {
+            checkCancelled(cancelToken);
+            SubAgentRoutingService.RouteDecision decision =
+                    subAgentRoutingService.routeByStrongKeyword(finalUserMessage);
+            if (decision != null) {
+                ReviewTrace.event("subagent_route", "session", sessionId, "agent", decision.agentName());
+                String routedTask = decision.rewrittenTask() != null ? decision.rewrittenTask() : finalUserMessage;
+                if (streamCallback != null) {
+                    ISubAgent streamAgent = subAgentRoutingService.agentOf(decision.agentName());
+                    if (streamAgent != null) {
+                        log.info("子 Agent 自动路由命中（流式）: {}（{}）", decision.agentName(), decision.reason());
+                        result.streamSubAgent = streamAgent;
+                        result.streamTask = routedTask;
+                        return result;
+                    }
+                }
+                SubAgentResult routed = subAgentRoutingService.executeDecision(decision, new HashMap<>());
+                if (routed != null && routed.isSuccess() && routed.getContent() != null) {
+                    log.info("子 Agent 自动路由命中: {}（{}）", decision.agentName(), decision.reason());
+                    String content = routed.getContent();
+                    session.getChatMemory().add(UserMessage.from(userMessage));
+                    session.getChatMemory().add(AiMessage.from(content));
+                    longTermMemoryService.storeMemory(sessionId, "user", userMessage);
+                    longTermMemoryService.storeMemory(sessionId, "assistant", content);
+                    sessionManager.replaceSessionMemory(sessionId, session.getMessages());
+                    result.subAgentResult = content;
+                    return result;
+                }
+                log.info("子 Agent 自动路由执行失败，回落到 MCP 主链路: {}", decision.agentName());
+            }
         }
 
         return result;

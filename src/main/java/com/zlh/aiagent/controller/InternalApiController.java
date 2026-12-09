@@ -49,9 +49,9 @@ public class InternalApiController {
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (RetrievedClause c : clauses) {
-            // ★ 关键：写入缓存。AgentTools 的缓存是供主流程提取用的，
-            // 这里借用当前 HTTP 请求的线程，把数据放进去（全局表，无需 sessionId）。
-            agentTools.getCitationCache().put(c.getSourceId(), c);
+            // ★ 关键：写入引用缓存。本接口跑在 Tomcat 线程，没有会话 ThreadLocal，
+            // 只能写全区桶（sessionId=null）；主流程读取时会本会话桶 miss 后回退全局桶。
+            agentTools.cacheCitation(null, c.getSourceId(), c);
 
             Map<String, Object> map = new HashMap<>();
             map.put("refId", c.getSourceId());

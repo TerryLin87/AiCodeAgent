@@ -1,6 +1,7 @@
 package com.zlh.aiagent.service.common;
 
 import com.zlh.aiagent.config.DomainConfig;
+import com.zlh.aiagent.data.common.AgentSession;
 import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.IHistoryStoreService;
 import com.zlh.aiagent.model.DeepSeekModel;
@@ -56,20 +57,22 @@ public class ContextCompressor {
     @Autowired
     private DomainConfig domainConfig;
 
+    /** 压缩触发阈值：默认取会话压缩阈值常量，必须低于记忆窗口 {@link AgentSession#DEFAULT_MAX_MESSAGES}。 */
     @Getter
     @Setter
-    @Value("${agent.context.max-messages:20}")
-    private int maxMessages = 20;
+    @Value("${agent.context.max-messages:" + AgentSession.COMPRESS_TRIGGER_MESSAGES + "}")
+    private int maxMessages = AgentSession.COMPRESS_TRIGGER_MESSAGES;
 
     @Getter
     @Setter
     @Value("${agent.context.max-tokens:8000}")
     private int maxTokens = 8000;
 
+    /** 压缩后保留的最近消息条数，默认与会话压缩保留数常量对齐。 */
     @Getter
     @Setter
-    @Value("${agent.context.keep-recent:5}")
-    private int keepRecent = 5;
+    @Value("${agent.context.keep-recent:" + AgentSession.COMPRESS_KEEP_RECENT + "}")
+    private int keepRecent = AgentSession.COMPRESS_KEEP_RECENT;
 
     @Setter
     @Value("${agent.context.enable-summary:true}")

@@ -10,7 +10,6 @@ import com.zlh.aiagent.service.code.CodeRetrievalService;
 import com.zlh.aiagent.service.common.SubAgentScheduler;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
@@ -50,20 +49,16 @@ public class AgentTools {
     private IKnowledgeGraphService knowledgeGraphService;
 
     /**
-     * 引用缓存：sourceId -> RetrievalResult，供 CodeAgentLoopService 提取 Citation。
+     * 引用缓存：key = [sessionId] + "|" + sourceId，供 CodeAgentLoopService 提取 Citation。
      *
-     * <p>【为什么是全局单表，而不是按 sessionId 分桶】检索可能发生在与主流程不同的
-     * 线程上——例如模型经 MCP 调 {@code /internal/api/search-laws}，跑在 Tomcat 线程，
-     * 该线程的 ThreadLocal 里没有 sessionId。若按 session 分桶，写入会落到 default 桶，
-     * 而读取用的是真实 sessionId，引用就永远取不到（表现为 citations 恒为空）。</p>
+     * <p>【为什么用 key 前缀分桶】检索可能发生在与主流程不同的线程上——例如模型经 MCP
+     * 调 {@code /internal/api/search-laws}，跑在 Tomcat 线程，该线程的 ThreadLocal 里
+     * 没有 sessionId，只能写入全局桶（前缀为空的桶）。主流程自己的检索写入会话桶，
+     * 这样某个会话结束时的清理只清掉自己的桶，不再影响并发中的其他会话。</p>
      *
-     * <p>sourceId 本身是"法名 + 条号 + 来源"的内容哈希（见 RetrievedClause#getSourceId），
-     * 天然可内容寻址，因此用一张全局表，读写在任意线程/Session 都一致。</p>
-     * -- GETTER --
-     * 获取全局引用缓存（sourceId -> RetrievalResult）。
-
+     * <p>读取时先查会话桶、未命中再查全局桶；sourceId 本身是“法名 + 条号 + 来源”的
+     * 内容哈希（见 RetrievedClause#getSourceId），天然可内容寻址，两桶共存一致。</p>
      */
-    @Getter
     private final ConcurrentMap<String, RetrievalResult> citationCache =
             Caffeine.newBuilder()
                     .maximumSize(2_000)
@@ -349,10 +344,60 @@ public class AgentTools {
     }
 
     /**
-     * 清空引用缓存（每轮对话开始前调用）。
+     * 清空引用缓存（已废弃全局清空：会误伤并发中的其他会话）。
+     *
+     * @deprecated 改用 {@link #clearCitationCache(String)} 只清当前会话的桶。
      */
+    @Deprecated
     public void clearCitationCache() {
         citationCache.clear();
+    }
+
+    /** sessionId 可为 null（全局桶，供 MCP 跨线程登记与详情页反查）。 */
+    private static String citationKey(String sessionId, String sourceId) {
+        return (sessionId == null ? "" : sessionId) + "|" + sourceId;
+    }
+
+    /** 写入引用缓存。sessionId 为 null 时写全局桶（无会话上下文的场景，如 MCP 回调）。 */
+    public void cacheCitation(String sessionId, String sourceId, RetrievalResult r) {
+        if (sourceId == null || sourceId.isBlank() || r == null) return;
+        citationCache.putIfAbsent(citationKey(sessionId, sourceId), r);
+    }
+
+    /** 按 sourceId 反查引用：先会话桶，后全局桶；sessionId 为 null 时只查全局桶。 */
+    public RetrievalResult findCitation(String sessionId, String sourceId) {
+        if (sourceId == null || sourceId.isBlank()) return null;
+        if (sessionId != null) {
+            RetrievalResult hit = citationCache.get(citationKey(sessionId, sourceId));
+            if (hit != null) return hit;
+        }
+        return citationCache.get(citationKey(null, sourceId));
+    }
+
+    /**
+     * 合并视图：本会话桶 + 全局桶（全局桶覆盖 MCP 等跨线程登记的引用）。
+     * 用于提取 Citation 与法名白名单清洗。
+     */
+    public Map<String, RetrievalResult> citationsOf(String sessionId) {
+        Map<String, RetrievalResult> merged = new HashMap<>();
+        String globalPrefix = citationKey(null, "");
+        String sessionPrefix = sessionId == null ? null : citationKey(sessionId, "");
+        for (Map.Entry<String, RetrievalResult> e : citationCache.entrySet()) {
+            String k = e.getKey();
+            if (k.startsWith(globalPrefix)) {
+                merged.putIfAbsent(k.substring(globalPrefix.length()), e.getValue());
+            } else if (sessionPrefix != null && k.startsWith(sessionPrefix)) {
+                merged.put(k.substring(sessionPrefix.length()), e.getValue());
+            }
+        }
+        return merged;
+    }
+
+    /** 仅清空本会话的引用缓存（每轮开始前调用）；全局桶交给 TTL 自然过期。 */
+    public void clearCitationCache(String sessionId) {
+        if (sessionId == null) return;
+        String prefix = citationKey(sessionId, "");
+        citationCache.keySet().removeIf(k -> k.startsWith(prefix));
     }
 
     /**
@@ -364,11 +409,14 @@ public class AgentTools {
     private String buildRefTag(List<? extends RetrievalResult> results) {
         if (results == null || results.isEmpty()) return "";
 
+        String sessionId = ToolCallGuard.getCurrentSession();
         Set<String> ids = new LinkedHashSet<>();
         for (RetrievalResult r : results) {
             String id = r.getSourceId();
             if (id != null && !id.isBlank()) {
-                citationCache.putIfAbsent(id, r);
+                // 会话桶供本会话精确提取与白名单清洗；全局桶供法条详情页按 sourceId 反查
+                citationCache.putIfAbsent(citationKey(sessionId, id), r);
+                citationCache.putIfAbsent(citationKey(null, id), r);
                 ids.add(id);
             }
         }

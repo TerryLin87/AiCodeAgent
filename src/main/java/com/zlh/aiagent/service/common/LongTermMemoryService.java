@@ -67,6 +67,11 @@ public class LongTermMemoryService {
     /** 过短内容直接不入库，避免"嗯""好"等无意义碎片占用向量库 */
     private static final int MIN_CONTENT_LENGTH = 4;
 
+    /** 会话隔离检索的候选放大倍数：先多召回再按 sessionId 过滤，避免过滤后条数不足 */
+    private static final int SESSION_FILTER_RECALL_FACTOR = 5;
+    /** 会话隔离检索时候选上限，防止放大后一次拉回过多向量 */
+    private static final int MAX_SESSION_FILTER_CANDIDATES = 50;
+
     private static final String COLLECTION_NAME = "chat_memory";
     private final Semaphore embeddingSemaphore = new Semaphore(2);
 
@@ -84,6 +89,16 @@ public class LongTermMemoryService {
 
     /** 连续失败后的冷却截止时间戳（epoch 毫秒） */
     private final AtomicLong failCooldownUntil = new AtomicLong(0L);
+
+    /**
+     * 检索隔离范围：
+     * <ul>
+     *   <li>{@code session}（默认）：只召回当前会话写入的记忆，避免多用户互相召回；</li>
+     *   <li>{@code global}：跨会话全局召回，仅适合单用户部署。</li>
+     * </ul>
+     */
+    @Value("${agent.memory.isolation:session}")
+    private String isolation;
 
     //endregion
 
@@ -167,7 +182,14 @@ public class LongTermMemoryService {
     //region 【C】检索相关历史记忆
 
     /**
-     * 检索相关的历史记忆（跨会话）。
+     * 检索相关的历史记忆（默认按会话隔离）。
+     *
+     * <p><b>隔离策略</b>：由 {@code agent.memory.isolation} 控制——
+     * {@code session}（默认）只召回当前会话写入的记忆，避免多用户部署下
+     * A 用户的提问召回 B 用户写入的记忆；{@code global} 退回跨会话全局召回（仅单用户部署）。
+     * 隔离检索先在 Milvus 侧放大召回（×{@link #SESSION_FILTER_RECALL_FACTOR}，
+     * 上限 {@link #MAX_SESSION_FILTER_CANDIDATES} 条），再按 {@code metadata.sessionId} 过滤，
+     * 避免过滤后条数不足。</p>
      *
      * <p><b>本次加固（修复"偶发 Connection reset 拖慢整条主链路"）</b>：
      * <ol>
@@ -180,12 +202,33 @@ public class LongTermMemoryService {
      *       都不再让整批检索因一条脏数据全部落空。</li>
      *   <li><b>总开关</b>：{@code agent.memory.enabled=false} 时完全不检索。</li>
      * </ol>
-     *
-     * <p><b>待办（数据隔离）</b>：本方法当前<b>不带任何归属过滤</b>（检索请求无 metadata filter），
-     * 即 {@code chat_memory} 是全局共享集合——多用户部署下，A 用户的提问可能召回 B 用户写入的记忆。
-     * 律所产品应在写入 metadata 时落 {@code ownerId}（如 userId），并在检索时按 {@code ownerId} 过滤。
      */
+    public List<MemoryDocument> retrieveRelevantMemories(String sessionId, String query, int maxResults) {
+        boolean global = "global".equalsIgnoreCase(isolation);
+        int candidateSize = global
+                ? maxResults
+                : Math.min(Math.max(maxResults * SESSION_FILTER_RECALL_FACTOR, maxResults), MAX_SESSION_FILTER_CANDIDATES);
+        List<MemoryDocument> docs = doRetrieve(query, candidateSize, global ? null : sessionId);
+        return docs.size() <= maxResults ? docs : List.copyOf(docs.subList(0, maxResults));
+    }
+
+    /**
+     * 全局检索（旧行为）：不带任何归属过滤，多用户部署会跨用户召回。
+     *
+     * @deprecated 主链路已改用 {@link #retrieveRelevantMemories(String, String, int)}；
+     *             仅单用户场景或显式配置 {@code agent.memory.isolation=global} 时保留。
+     */
+    @Deprecated
     public List<MemoryDocument> retrieveRelevantMemories(String query, int maxResults) {
+        return doRetrieve(query, maxResults, null);
+    }
+
+    /**
+     * 实际检索流程（冷却、限流、容错、可选的 sessionId 过滤）。
+     *
+     * @param requiredSessionId 非空时只保留该会话写入的记忆；null 表示不过滤
+     */
+    private List<MemoryDocument> doRetrieve(String query, int maxResults, String requiredSessionId) {
         if (!memoryEnabled) {
             log.debug("长期记忆已关闭，跳过检索");
             return List.of();
@@ -231,6 +274,7 @@ public class LongTermMemoryService {
                     .filter(Objects::nonNull)
                     .map(this::toMemoryDocument)
                     .filter(Objects::nonNull)
+                    .filter(doc -> requiredSessionId == null || requiredSessionId.equals(doc.getSessionId()))
                     .collect(Collectors.toList());
         } catch (Exception e) {
             failCooldownUntil.set(System.currentTimeMillis() + failCooldownMs);

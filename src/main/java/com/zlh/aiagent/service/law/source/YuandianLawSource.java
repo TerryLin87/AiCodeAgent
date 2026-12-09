@@ -85,14 +85,14 @@ public class YuandianLawSource implements ILawDataSource {
         }
 
         String url = trimSlash(cfg.getBaseUrl()) + cfg.getSearchPath();
-        JSONObject resp;
+        JSONObject resp = null;
         try {
             resp = LawHttpSupport.postJson(client, url, payload,
                     "X-API-Key", cfg.getApiKey(), cfg.getTimeoutMs());
         } catch (Exception e) {
             log.warn("元典检索失败: keyword={}, err={}", query.getKeyword(), e.getMessage());
             ReviewTrace.error("检索·元典", e, "keyword", query.getKeyword());
-            throw e; // 交由聚合器容错，单源失败不影响本地数据源召回
+//            throw e; // 交由聚合器容错，单源失败不影响本地数据源召回
         }
 
         List<RetrievedClause> clauses = parse(resp, cfg);

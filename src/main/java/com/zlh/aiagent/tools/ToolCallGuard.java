@@ -96,18 +96,22 @@ public class ToolCallGuard {
     public void reset(String sessionId) {
         if (sessionId == null) return;
         counters.asMap().keySet().removeIf(k -> k.startsWith(sessionId + ":"));
+        // 同签名重复计数也必须随轮次复位，否则历史轮次的累计会把后续正常调用误判为循环
+        repeatCounters.asMap().keySet().removeIf(k -> k.startsWith(sessionId + ":"));
     }
 
     /**
      * 清理已结束会话的计数。Caffeine 已自动过期，这里保留作为显式清理入口。
      */
     public void evict(Set<String> aliveSessionIds) {
-        counters.asMap().keySet().removeIf(key -> {
+        java.util.function.Predicate<String> deadSession = key -> {
             int idx = key.indexOf(':');
             if (idx < 0) return true;
             String sessionId = key.substring(0, idx);
             return !aliveSessionIds.contains(sessionId);
-        });
+        };
+        counters.asMap().keySet().removeIf(deadSession);
+        repeatCounters.asMap().keySet().removeIf(deadSession);
     }
 
     /**
@@ -115,6 +119,7 @@ public class ToolCallGuard {
      */
     public void clearAll() {
         counters.invalidateAll();
+        repeatCounters.invalidateAll();
     }
 
     /**

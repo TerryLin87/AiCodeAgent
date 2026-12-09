@@ -20,14 +20,17 @@ import io.milvus.v2.client.MilvusClientV2;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.RejectedExecutionException;
 
 @Slf4j
 @RestController
@@ -40,13 +43,17 @@ public class ChatController {
     private final CodeAgentLoopService agentLoopService;
     private final SessionManager sessionManager;
     private final RateLimiter rateLimiter;
+    /** SSE 专用受管线程池，避免每次请求裸 new Thread */
+    private final ThreadPoolTaskExecutor sseExecutor;
 
     public ChatController(CodeAgentLoopService agentLoopService,
                           SessionManager sessionManager,
-                          RateLimiterRegistry rateLimiterRegistry) {
+                          RateLimiterRegistry rateLimiterRegistry,
+                          @Qualifier("sseExecutor") ThreadPoolTaskExecutor sseExecutor) {
         this.agentLoopService = agentLoopService;
         this.sessionManager = sessionManager;
         this.rateLimiter = rateLimiterRegistry.rateLimiter("chat");
+        this.sseExecutor = sseExecutor;
     }
 
     /**
@@ -153,8 +160,10 @@ public class ChatController {
 
         String finalSessionId1 = sessionId;
         // 用 MdcContext.wrap 包装：在请求线程（此处）即快照 MDC，SSE 子线程执行时恢复，
-        // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId
-        new Thread(MdcContext.wrap(() -> {
+        // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId；
+        // 交给受管线程池执行，避免每次请求裸 new Thread
+        try {
+            sseExecutor.execute(MdcContext.wrap(() -> {
             try {
                 agentLoopService.streamExecute(finalSessionId, message, new IAgentStreamCallback() {
                     private final ObjectMapper mapper = new ObjectMapper();
@@ -200,12 +209,12 @@ public class ChatController {
                             // 最后发 done 信号
                             emitter.send(SseEmitter.event().name("done").data("{\"ok\":true}", MediaType.APPLICATION_JSON));
                             emitter.complete();
-                            // 发送结束后，顺手把这个 session 的缓存清理掉，防止内存泄漏
-                            agentTools.clearCitationCache();
+                            // 只清理本会话的引用缓存，避免误伤并发中的其他会话
+                            agentTools.clearCitationCache(finalSessionId1);
                         } catch (Exception e) {
                             log.error("推送最终引用失败", e);
                             emitter.complete();
-                            agentTools.clearCitationCache();
+                            agentTools.clearCitationCache(finalSessionId1);
                         }
                     }
                     @Override
@@ -228,7 +237,16 @@ public class ChatController {
                 } catch (Exception ignore) {}
                 emitter.complete();
             }
-        }), "sse-chat-" + finalSessionId).start();
+            }));
+        } catch (RejectedExecutionException ree) {
+            // 线程池队列已满：回错误事件并结束，避免请求悬挂
+            log.warn("SSE 线程池已满，拒绝请求: sessionId={}", finalSessionId1);
+            try {
+                emitter.send(SseEmitter.event().name("error")
+                        .data("{\"msg\":\"系统繁忙，请稍后重试\"}", MediaType.APPLICATION_JSON));
+            } catch (Exception ignore) {}
+            emitter.complete();
+        }
 
         return emitter;
     }

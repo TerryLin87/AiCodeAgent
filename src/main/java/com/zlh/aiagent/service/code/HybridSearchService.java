@@ -140,8 +140,17 @@ public class HybridSearchService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * RRF 去重 key。
+     *
+     * <p>同一类下会切出多个片段（class / method 级别），只按“项目+包+类”合并
+     * 会把不同方法片段折叠成一条、丢掉另一路的分数，因此 key 细化到
+     * 片段类型 + 方法名 + 内容指纹：同一片段的双路命中去重，不同片段各自保留。</p>
+     */
     private String buildKey(RetrievedCode code) {
-        return code.getProjectName() + ":" + code.getPackageName() + ":" + code.getClassName();
+        return code.getProjectName() + ":" + code.getPackageName() + ":" + code.getClassName()
+                + ":" + code.getSegmentType() + ":" + code.getMethodName()
+                + ":" + Integer.toHexString(Objects.hashCode(code.getContent()));
     }
 
     //endregion

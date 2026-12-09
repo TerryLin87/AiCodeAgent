@@ -3,10 +3,10 @@ package com.zlh.aiagent.utils;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class CancellationToken {
 
-    private final List<Runnable> cancelListeners = new ArrayList<>();
+    /** 写少读少的监听器列表；CopyOnWrite 避免并发 add/遍历的 CME。 */
+    private final List<Runnable> cancelListeners = new CopyOnWriteArrayList<>();
 
     private static final long DEFAULT_EXPIRE_MS = TimeUnit.MINUTES.toMillis(10);
 
@@ -111,11 +112,25 @@ public class CancellationToken {
     }
 
     public void addCancelListener(Runnable listener) {
+        if (listener == null) return;
         if (isCancelled()) {
             listener.run();
             return;
         }
         cancelListeners.add(listener);
+        // 双检：注册前后恰好被取消时，补跑一次，避免取消信号丢失
+        if (isCancelled() && cancelListeners.remove(listener)) {
+            try {
+                listener.run();
+            } catch (Exception e) {
+                log.warn("取消监听器执行失败", e);
+            }
+        }
+    }
+
+    /** 移除取消监听器：调用方（如模型请求结束）必须摘除，避免监听器随调用次数无限累积。 */
+    public void removeCancelListener(Runnable listener) {
+        if (listener != null) cancelListeners.remove(listener);
     }
 
     public void cancel() {
@@ -123,6 +138,7 @@ public class CancellationToken {
             for (Runnable listener : cancelListeners) {
                 try { listener.run(); } catch (Exception e) { log.warn("取消监听器执行失败", e); }
             }
+            cancelListeners.clear();
         }
     }
 }

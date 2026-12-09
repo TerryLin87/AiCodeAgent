@@ -21,14 +21,18 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.*;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -56,8 +60,28 @@ public class ContractReviewAgentService {
     @Autowired(required = false)
     private AgentTools agentTools;
 
-    private final RestTemplate restTemplate = new RestTemplate();
-    private final String agentMcpBaseUrl = "http://localhost:8082/api/contract";
+    /** SSE 受管线程池：替代裸 new Thread，避免高并发下线程无上限增长。 */
+    @Autowired
+    @Qualifier("sseExecutor")
+    private ThreadPoolTaskExecutor sseExecutor;
+
+    /** agentmcp 服务地址，取配置；默认本地 8082。 */
+    @Value("${agent.contract.base-url:http://localhost:8082}")
+    private String agentMcpBaseUrl;
+
+    /**
+     * 访问 agentmcp 的 HTTP 客户端。
+     * 必须设置超时：8082 不可达或卡死时，避免调用线程被无限期挂起。
+     */
+    private final RestTemplate restTemplate = buildRestTemplate();
+
+    private static RestTemplate buildRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(60_000);
+        return new RestTemplate(factory);
+    }
 
     /**
      * 法条预检索：按合规检查项逐项定向检索，每项取几条、相似度阈值。
@@ -177,9 +201,10 @@ public class ContractReviewAgentService {
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
         // 在请求线程取出父 traceId，带进异步审查线程，保证“一次请求 = 一个 traceId”
         String parentTraceId = MDC.get(ReviewTrace.TRACE_ID_KEY);
-        new Thread(() -> {
-            ReviewTrace.begin("合同审查", parentTraceId);
-            try {
+        try {
+            sseExecutor.execute(() -> {
+                ReviewTrace.begin("合同审查", parentTraceId);
+                try {
                 ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {
                     try {
                         emitter.send(SseEmitter.event().name("progress").data(msg));
@@ -215,7 +240,14 @@ public class ContractReviewAgentService {
                     emitter.complete();
                 } catch (Exception ignore) {}
             }
-        }).start();
+            });
+        } catch (RejectedExecutionException ree) {
+            log.warn("SSE 线程池已满，拒绝合同审查请求: file={}", filePath);
+            try {
+                emitter.send(SseEmitter.event().name("error").data("系统繁忙，请稍后重试"));
+                emitter.complete();
+            } catch (Exception ignore) {}
+        }
     }
 
     // =========================================================================================
@@ -231,7 +263,7 @@ public class ContractReviewAgentService {
         progressCallback.accept("开始解析合同...");
         long tRead = ReviewTrace.mark();
         String contractText = restTemplate.postForObject(
-                agentMcpBaseUrl + "/read", Map.of("relativePath", filePath), String.class);
+                agentMcpBaseUrl + "/api/contract/read", Map.of("relativePath", filePath), String.class);
         if (contractText == null || contractText.startsWith("文件不存在")) {
             throw new RuntimeException("读取合同失败");
         }
@@ -241,7 +273,7 @@ public class ContractReviewAgentService {
         progressCallback.accept("合同解析完毕，正在进行结构化切分...");
         long tSplit = ReviewTrace.mark();
         Map<String, String> clausesMap = restTemplate.exchange(
-                agentMcpBaseUrl + "/split",
+                agentMcpBaseUrl + "/api/contract/split",
                 HttpMethod.POST,
                 new HttpEntity<>(Map.of("contractText", contractText)),
                 new ParameterizedTypeReference<Map<String, String>>() {}
@@ -260,7 +292,7 @@ public class ContractReviewAgentService {
         String playbookVersion = PlaybookRuleReviewer.fingerprint(playbookRules);
         boolean ruleDriven = !playbookRules.isEmpty();
         String playbookText = ruleDriven ? null : restTemplate.postForObject(
-                agentMcpBaseUrl + "/playbook", Map.of("contractType", contractType), String.class);
+                agentMcpBaseUrl + "/api/contract/playbook", Map.of("contractType", contractType), String.class);
         log.info("[合同审查] Playbook 加载完成: ruleDriven={}, 规则数={}, 版本指纹={}",
                 ruleDriven, playbookRules.size(), playbookVersion);
         ReviewTrace.stage("判据·加载Playbook", "contractType", contractType, "ruleDriven", ruleDriven,
@@ -477,7 +509,7 @@ public class ContractReviewAgentService {
         // 4. 导出 Word
         long tPersist = ReviewTrace.mark();
         restTemplate.postForObject(
-                agentMcpBaseUrl + "/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
+                agentMcpBaseUrl + "/api/contract/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
 
         log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}, 风险项={}",
                 filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1], risks.size());

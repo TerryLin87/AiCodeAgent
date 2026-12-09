@@ -2,7 +2,6 @@ package com.zlh.aiagent.data.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.zlh.aiagent.utils.ChatMessageCodec;
-import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.ChatMessageType;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
@@ -38,6 +37,16 @@ public class AgentSession {
 
     /** 会话保留的最大消息条数；所有 MessageWindowChatMemory 统一引用该常量。 */
     public static final int DEFAULT_MAX_MESSAGES = 50;
+
+    /**
+     * 上下文压缩触发阈值（消息条数）。
+     * 必须低于 {@link #DEFAULT_MAX_MESSAGES}：先由压缩器做可控的取舍，
+     * 避免消息先被窗口无差别裁掉、压缩器却永远看不到超限状态。
+     */
+    public static final int COMPRESS_TRIGGER_MESSAGES = 40;
+
+    /** 压缩后至少保留的最近消息条数（Level 1 剪枝 / Level 3 摘要 / Level 4 截断共用）。 */
+    public static final int COMPRESS_KEEP_RECENT = 20;
 
     /**
      * 会话唯一标识

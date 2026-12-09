@@ -117,7 +117,8 @@ public class LawSearchController {
         //    法名以缓存为准（解决简称/全称不一致）；缓存未命中（如 30 分钟 TTL 已过期）则回退入参。
         boolean resolvedFromCache = false;
         if (sourceId != null && !sourceId.isBlank()) {
-            RetrievalResult cached = agentTools.getCitationCache().get(sourceId);
+            // 详情页是无会话上下文的独立请求，只可查全局桶（sessionId=null）
+            RetrievalResult cached = agentTools.findCitation(null, sourceId);
             if (cached != null) {
                 String cachedLawName = cached.getMetadata("lawName");
                 if (cachedLawName != null && !cachedLawName.isBlank()) {

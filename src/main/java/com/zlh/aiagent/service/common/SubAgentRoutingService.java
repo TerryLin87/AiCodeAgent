@@ -4,6 +4,7 @@ import com.zlh.aiagent.config.DomainConfig;
 import com.zlh.aiagent.data.common.execeptions.ModelCircuitOpenException;
 import com.zlh.aiagent.data.common.execeptions.ModelUnavailableException;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
+import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -12,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -140,7 +142,7 @@ public class SubAgentRoutingService {
             mcpStrongKeywords.addAll(mcpKeywords.stream().map(String::toLowerCase).toList());
         }
         // law域默认MCP强信号：合同审查/风险审查/输出报告/类案检索 等需要多工具调用的场景
-        if ("law".equals(domainConfig.getName())) {
+        if (domainConfig != null && "law".equals(domainConfig.getName())) {
             mcpStrongKeywords.addAll(Arrays.asList(
                     "类案检索", "相似案例", "判例", "裁判要旨",
                     "对比合同", "合同对比", "批量审查", "上传合同"
@@ -223,6 +225,44 @@ public class SubAgentRoutingService {
     }
 
     /**
+     * 仅按强信号关键词路由（供主链路的可选自动路由使用）。
+     *
+     * <p>与 {@link #route(String)} 的区别：<b>不做默认兜底</b>。
+     * 命中子 Agent 声明/yml 补充的关键词且未被排除时返回具体 Agent；
+     * 未命中、或命中 MCP 强信号关键词、或关键词指向不存在的 Agent 时返回 null，
+     * 表示继续走 MCP 主链路，避免所有请求都被默认子 Agent 截胡。</p>
+     */
+    public RouteDecision routeByStrongKeyword(String task) {
+        if (task == null || task.isBlank() || agentIndex == null || agentIndex.isEmpty()) {
+            return null;
+        }
+        String lower = task.toLowerCase(Locale.ROOT);
+
+        // MCP 强信号优先：明确要走多工具主链路的场景不进子 Agent
+        for (String mcpKeyword : mcpStrongKeywords) {
+            if (lower.contains(mcpKeyword)) {
+                return null;
+            }
+        }
+
+        for (Map.Entry<String, String> e : strongKeywords.entrySet()) {
+            if (!lower.contains(e.getKey().toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            String candidate = e.getValue();
+            if (!agentIndex.containsKey(candidate)) {
+                continue;
+            }
+            Set<String> excludes = excludeKeywords.get(candidate.toLowerCase(Locale.ROOT));
+            if (excludes != null && excludes.stream().anyMatch(lower::contains)) {
+                continue;
+            }
+            return new RouteDecision(candidate, task, "关键词命中: " + e.getKey(), false);
+        }
+        return null;
+    }
+
+    /**
      * 便捷方法：直接执行路由后的 Agent。
      * agentName为空时返回null，告知主链路走MCP。
      */
@@ -232,16 +272,27 @@ public class SubAgentRoutingService {
         if (decision.agentName() == null || decision.agentName().isBlank()) {
             return null;
         }
+        return executeDecision(decision, context);
+    }
+
+    /**
+     * 按已确定的决策执行子 Agent（不再二次路由）。
+     * 供主链路自动路由使用：路由阶段已选定 agent，执行时不应再被 LLM 重新判定一次。
+     */
+    public SubAgentResult executeDecision(RouteDecision decision, Map<String, Object> context) {
+        if (decision == null || decision.agentName() == null || decision.agentName().isBlank()) {
+            return null;
+        }
         ISubAgent target = agentIndex.get(decision.agentName());
         if (target == null) {
             String fallbackName = defaultAgentName();
             target = agentIndex.get(fallbackName);
-            decision = new RouteDecision(fallbackName, task, "兜底", false);
+            decision = new RouteDecision(fallbackName, decision.rewrittenTask(), "兜底", false);
         }
         if (target == null) {
             return SubAgentResult.failure("无可用子 Agent", 0);
         }
-        String finalTask = decision.rewrittenTask() != null ? decision.rewrittenTask() : task;
+        String finalTask = decision.rewrittenTask() != null ? decision.rewrittenTask() : "";
         log.info("开始执行子 Agent [{}]，任务: {}", decision.agentName(), truncate(finalTask, 120));
         long start = System.currentTimeMillis();
         try {
@@ -254,6 +305,11 @@ public class SubAgentRoutingService {
             return SubAgentResult.failure("子 Agent 执行异常: " + e.getMessage(),
                     System.currentTimeMillis() - start);
         }
+    }
+
+    /** 按名称取子 Agent，不存在返回 null（供主链路真流式执行）。 */
+    public ISubAgent agentOf(String agentName) {
+        return agentName == null || agentIndex == null ? null : agentIndex.get(agentName);
     }
 
     //endregion
@@ -272,7 +328,9 @@ public class SubAgentRoutingService {
                 UserMessage.from("请为下面这个任务选择最合适的处理方式：")
         );
 
-        ChatResponse resp = chatModel.chat(messages);
+        // 路由是轻量判定，走 ROUTING 档（cheap 模型），不应占用主力/推理档的配额与延迟
+        ChatResponse resp = chatModel.doChat(
+                ChatRequest.builder().messages(messages).build(), CallType.ROUTING, null);
         String content = resp.aiMessage().text();
         if (content == null) {
             return null;

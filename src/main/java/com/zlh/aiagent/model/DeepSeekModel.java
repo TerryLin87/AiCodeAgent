@@ -238,14 +238,13 @@ public class DeepSeekModel implements ChatModel {
                     .readTimeout(Duration.ofSeconds(callType.getTimeoutSeconds()))
                     .build();
             Call call = client.newCall(httpRequest);
+            // 注册取消钩子：一旦令牌被取消，立即 cancel OkHttp Call（关 socket）。
+            // 用可摘除的 Runnable 而非 Thread 对象：调用结束必须 remove，
+            // 否则监听器会随调用次数无限累积，且持有已完成的 Call 引用无法回收
+            Runnable cancelHook = null;
             if (cancelToken != null) {
-                // 注册取消钩子：一旦令牌被取消，立即 cancel OkHttp Call（关 socket）
                 cancelToken.throwIfCancelled();
-                Thread cancelHook = new Thread(() -> {
-                    if (cancelToken.isCancelled()) {
-                        call.cancel();
-                    }
-                }, "deepseek-cancel-" + sessionId);
+                cancelHook = call::cancel;
                 cancelToken.addCancelListener(cancelHook);
             }
 
@@ -270,6 +269,10 @@ public class DeepSeekModel implements ChatModel {
                 log.info("[LLM] <-- traceId={} model={} response={}",
                         MdcContext.traceId(), model, responseBody);
                 return parseResponse(responseBody, callType, sessionId, model);
+            } finally {
+                if (cancelHook != null) {
+                    cancelToken.removeCancelListener(cancelHook);
+                }
             }
         } catch (IOException e) {
             // 取消时的 IOException 统一翻译成 CancelledException，外层能识别

@@ -3,6 +3,7 @@ package com.zlh.aiagent.controller.law;
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
 import org.springframework.util.LinkedMultiValueMap;
@@ -23,8 +24,20 @@ public class ContractFileController {
     @Autowired
     private ContractReviewAgentService contractReviewAgentService;
 
-    private final RestTemplate restTemplate = new RestTemplate();
-    private final String agentMcpBaseUrl = "http://localhost:8082";
+    private final RestTemplate restTemplate = buildRestTemplate();
+
+    /** agentmcp 服务地址，取配置；默认本地 8082。 */
+    @Value("${agent.contract.base-url:http://localhost:8082}")
+    private String agentMcpBaseUrl;
+
+    private static RestTemplate buildRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        // 上传/下载/读全文都可能传大文件，读超时放宽到 60s
+        factory.setReadTimeout(60_000);
+        return new RestTemplate(factory);
+    }
 
     /** 允许上传的扩展名 */
     private static final Set<String> ALLOWED_EXTS = Set.of(".docx", ".pdf", ".txt");

@@ -4,8 +4,11 @@ import com.zlh.aiagent.data.common.CommonIntentResult;
 import com.zlh.aiagent.instances.IIntentHandler;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.annotation.Order;
@@ -15,9 +18,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,14 +36,31 @@ public class ContractReviewIntentHandler implements IIntentHandler {
     @Autowired
     private DeepSeekModel deepSeekModel;
 
-    private final RestTemplate restTemplate = new RestTemplate();
-    private final String agentMcpBaseUrl = "http://localhost:8082";
+    /** agentmcp 服务地址，取配置；默认本地 8082。 */
+    @Value("${agent.contract.base-url:http://localhost:8082}")
+    private String agentMcpBaseUrl;
+
+    /** 访问 agentmcp 的 HTTP 客户端，带超时，避免 8082 异常时无限阻塞。 */
+    private final RestTemplate restTemplate = buildRestTemplate();
+
+    private static RestTemplate buildRestTemplate() {
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3_000);
+        factory.setReadTimeout(30_000);
+        return new RestTemplate(factory);
+    }
 
     /**
      * 会话级待选文件状态：sessionId -> 上一轮列出的文件列表。
      * 用户回复“第 X 个”时，从这里取对应文件。
+     *
+     * <p>用 Caffeine 注入 30 分钟过期 + 容量上限，避免用户不再选择时状态永久驻留内存。</p>
      */
-    private final Map<String, List<String>> pendingFilesMap = new ConcurrentHashMap<>();
+    private final Cache<String, List<String>> pendingFilesCache = Caffeine.newBuilder()
+            .maximumSize(1_000)
+            .expireAfterWrite(Duration.ofMinutes(30))
+            .build();
 
     @Override
     public String getName() {
@@ -106,12 +126,14 @@ public class ContractReviewIntentHandler implements IIntentHandler {
 
     private boolean isContractReviewIntent(String message) {
         String lower = message.toLowerCase();
+        // 只认明确的审查类动词；去掉“看看/检查”等宽泛词，
+        // 避免把“看看合同相关的法律知识”这类咨询误判为合同审查
         boolean hasReviewWord = lower.contains("审查") || lower.contains("审核")
-                || lower.contains("审一下") || lower.contains("看看") || lower.contains("检查");
+                || lower.contains("审阅") || lower.contains("审一下") || lower.contains("检查一下");
+        if (!hasReviewWord) return false;
         boolean hasContractWord = lower.contains("合同") || lower.contains("协议") || lower.contains("条款");
-        boolean hasFileWord = lower.contains(".docx") || lower.contains(".pdf") || lower.contains(".txt")
-                || lower.contains("文档") || lower.contains("文件");
-        return hasReviewWord && (hasContractWord || hasFileWord);
+        boolean hasFileWord = lower.contains(".docx") || lower.contains(".pdf") || lower.contains(".txt");
+        return hasContractWord || hasFileWord;
     }
 
     // ==================== 文件路径提取 ====================
@@ -168,12 +190,12 @@ public class ContractReviewIntentHandler implements IIntentHandler {
 
     private void savePendingFiles(String sessionId, List<String> files) {
         if (files != null && !files.isEmpty()) {
-            pendingFilesMap.put(sessionId, files);
+            pendingFilesCache.put(sessionId, files);
         }
     }
 
     private String resolveFromPendingFiles(String sessionId, String message) {
-        List<String> files = pendingFilesMap.get(sessionId);
+        List<String> files = pendingFilesCache.getIfPresent(sessionId);
         if (files == null || files.isEmpty()) return null;
         Matcher m = Pattern.compile("第\\s*(\\d+)\\s*个").matcher(message);
         if (!m.find()) return null;
@@ -188,7 +210,7 @@ public class ContractReviewIntentHandler implements IIntentHandler {
     }
 
     private void clearPendingFiles(String sessionId) {
-        pendingFilesMap.remove(sessionId);
+        pendingFilesCache.invalidate(sessionId);
     }
 
     // ==================== 调 agentmcp 列文件 ====================
