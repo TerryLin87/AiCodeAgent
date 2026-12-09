@@ -1,6 +1,7 @@
 package com.zlh.aiagent.controller.law;
 
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
+import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +37,10 @@ public class ContractFileController {
         factory.setConnectTimeout(3_000);
         // 上传/下载/读全文都可能传大文件，读超时放宽到 60s
         factory.setReadTimeout(60_000);
-        return new RestTemplate(factory);
+        RestTemplate rt = new RestTemplate(factory);
+        // 双服务联调：每次出站调用带上当前 traceId，agentmcp 侧日志可归到同一条链路
+        rt.getInterceptors().add(new TraceHeaderInterceptor());
+        return rt;
     }
 
     /** 允许上传的扩展名 */

@@ -14,6 +14,7 @@ import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.RiskReportParser;
 import com.zlh.aiagent.utils.ReviewTrace;
+import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -80,7 +81,10 @@ public class ContractReviewAgentService {
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3_000);
         factory.setReadTimeout(60_000);
-        return new RestTemplate(factory);
+        RestTemplate rt = new RestTemplate(factory);
+        // 双服务联调：审查链路每次调 agentmcp 都带上同一条 traceId
+        rt.getInterceptors().add(new TraceHeaderInterceptor());
+        return rt;
     }
 
     /**

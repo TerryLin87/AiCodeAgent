@@ -12,6 +12,7 @@ import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.utils.CancellationToken;
 import com.zlh.aiagent.utils.LogSanitizer;
 import com.zlh.aiagent.utils.MdcContext;
+import com.zlh.aiagent.utils.ReviewTrace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -319,6 +320,8 @@ public class DeepSeekModel implements ChatModel {
                            IStreamChatCallback callback, CancellationToken cancelToken) {
         String model = selectModelWithFallback(callType);
         if (cancelToken != null) cancelToken.throwIfCancelled();
+        // 调用线程上对齐 traceId（有 CTX 就自愈），保证 [LLM] --> 能直接按 traceId 检索
+        MdcContext.ensure();
 
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean finished = new AtomicBoolean(false);
@@ -334,6 +337,12 @@ public class DeepSeekModel implements ChatModel {
 
         final AtomicReference<EventSource> sourceRef = new AtomicReference<>();
         final AtomicReference<OkHttpClient> clientRef = new AtomicReference<>();
+
+        // OkHttp 的网络/调度线程上没有 MDC 与追溯上下文：回调里落盘的日志（[LLM] <--、
+        // 超时/失败原因）会丢 traceId。这里把父线程快照带过去，每个回调内绑定、结束即解除，
+        // 线程复用也不会把上一条请求的 traceId 泄漏给下一条。
+        final String parentTraceId = MdcContext.traceId();
+        final Object parentTraceCtx = ReviewTrace.captureCtx();
 
         try {
             JSONObject reqBody = buildChatRequestJson(chatRequest, callType, model, true);
@@ -356,19 +365,46 @@ public class DeepSeekModel implements ChatModel {
             EventSource source = EventSources.createFactory(streamClient).newEventSource(
                     httpReq, new EventSourceListener() {
 
+                        /** 回调线程上挂上父线程的 traceId 与追溯上下文。 */
+                        private void bindTrace() {
+                            MdcContext.bind(parentTraceId);
+                            ReviewTrace.restoreCtx(parentTraceCtx);
+                        }
+
+                        /** 回调结束即解除绑定，避免 OkHttp 线程复用时污染其他请求。 */
+                        private void releaseTrace() {
+                            MdcContext.unbind();
+                            ReviewTrace.releaseCtx();
+                        }
+
                         @Override
                         public void onOpen(EventSource es, Response response) {
-                            if (cancelToken != null && cancelToken.isCancelled()) {
-                                es.cancel();
-                                if (finished.compareAndSet(false, true)) {
-                                    callback.onError(new CancellationToken.CancelledException("请求已取消"));
-                                    done.countDown();
+                            bindTrace();
+                            try {
+                                if (cancelToken != null && cancelToken.isCancelled()) {
+                                    es.cancel();
+                                    if (finished.compareAndSet(false, true)) {
+                                        callback.onError(new CancellationToken.CancelledException("请求已取消"));
+                                        done.countDown();
+                                    }
                                 }
+                            } finally {
+                                releaseTrace();
                             }
                         }
 
                         @Override
                         public void onEvent(EventSource es, String id, String type, String data) {
+                            bindTrace();
+                            try {
+                                handleEvent(es, id, type, data);
+                            } finally {
+                                releaseTrace();
+                            }
+                        }
+
+                        /** onEvent 的实际处理：拆出来是为了用 try/finally 包住所有 return 路径。 */
+                        private void handleEvent(EventSource es, String id, String type, String data) {
                             // 每个 chunk 都先检查取消
                             if (cancelToken != null && cancelToken.isCancelled()) {
                                 es.cancel();
@@ -435,28 +471,38 @@ public class DeepSeekModel implements ChatModel {
 
                         @Override
                         public void onClosed(EventSource es) {
-                            if (finished.compareAndSet(false, true)) {
-                                finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType,
-                                        contentBuffer, requestStartMs, firstTokenAt);
+                            bindTrace();
+                            try {
+                                if (finished.compareAndSet(false, true)) {
+                                    finishStream(done, callback, toolBuilders, argBuffers, model, sessionId, callType,
+                                            contentBuffer, requestStartMs, firstTokenAt);
+                                }
+                            } finally {
+                                releaseTrace();
                             }
                         }
 
                         @Override
                         public void onFailure(EventSource es, Throwable t, Response response) {
-                            if (!finished.compareAndSet(false, true)) return;
-                            // 流式失败同样落盘，保证“模型返回了啥/为什么失败”可查
-                            log.warn("[LLM] <-- traceId={} model={} callType={} stream=true cost={}ms error={}",
-                                    MdcContext.traceId(), model, callType,
-                                    System.currentTimeMillis() - requestStartMs,
-                                    t != null ? t.toString() : "SSE 连接中断");
-                            // 如果是被我们主动 cancel 的，且令牌已取消，回调取消而非错误
-                            if (cancelToken != null && cancelToken.isCancelled()) {
-                                callback.onError(new CancellationToken.CancelledException("请求已取消"));
-                            } else {
-                                breakerFor(model).onError(0, TimeUnit.NANOSECONDS, t != null ? t : new IOException("SSE 连接中断"));
-                                callback.onError(t != null ? t : new IOException("SSE 连接中断"));
+                            bindTrace();
+                            try {
+                                if (!finished.compareAndSet(false, true)) return;
+                                // 流式失败同样落盘，保证“模型返回了啥/为什么失败”可查
+                                log.warn("[LLM] <-- traceId={} model={} callType={} stream=true cost={}ms error={}",
+                                        MdcContext.traceId(), model, callType,
+                                        System.currentTimeMillis() - requestStartMs,
+                                        t != null ? t.toString() : "SSE 连接中断");
+                                // 如果是被我们主动 cancel 的，且令牌已取消，回调取消而非错误
+                                if (cancelToken != null && cancelToken.isCancelled()) {
+                                    callback.onError(new CancellationToken.CancelledException("请求已取消"));
+                                } else {
+                                    breakerFor(model).onError(0, TimeUnit.NANOSECONDS, t != null ? t : new IOException("SSE 连接中断"));
+                                    callback.onError(t != null ? t : new IOException("SSE 连接中断"));
+                                }
+                                done.countDown();
+                            } finally {
+                                releaseTrace();
                             }
-                            done.countDown();
                         }
                     });
             sourceRef.set(source);

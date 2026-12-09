@@ -44,6 +44,20 @@ public class LawApiProperties {
         private long timeoutMs = 8000;
         /** 无分数返回时，首条命中的基准分（按名次递减）。 */
         private double baseScore = 0.55;
+
+        // ==================== 生产级加固（按积分计费，必须限耗） ====================
+
+        /** 检索结果本地缓存时长（分钟）：同一查询在 TTL 内不再发起远端调用。 */
+        private long cacheTtlMinutes = 10;
+
+        /** 缓存条数上限（条目数）。 */
+        private int cacheMaxSize = 500;
+
+        /**
+         * 每日远端调用配额（按检索次数计）。
+         * 超出后当日降级为仅本地源，保护试点预算；0 表示不限制。
+         */
+        private int dailyQuota = 500;
     }
 
     /** 北大法宝配置（企业 API 走 HTTP；MCP 网关形态另在 MCP 客户端侧配置）。 */

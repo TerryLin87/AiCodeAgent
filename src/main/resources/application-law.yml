@@ -78,6 +78,11 @@ agent:
       top-k: 10
       timeout-ms: 8000
       base-score: 0.55
+      # 生产级加固（元典按积分计费，检索类 5 积分/次）：
+      # 同一查询 10 分钟内走本地缓存不重复扣费；每日请求数超限后当日降级为仅本地源
+      cache-ttl-minutes: 10
+      cache-max-size: 500
+      daily-quota: 500
     pkulaw:
       enabled: false
       name: pkulaw
@@ -110,8 +115,11 @@ management:
     tracing:
       export:
         otlp:
-          # OTLP/HTTP 端点（Grafana Tempo / OpenTelemetry Collector 的 4318 端口）
-          endpoint: http://localhost:4318/v1/traces
+          # 默认不接 OTLP 后端：不配置 endpoint 时 Boot 4 不会创建导出器、不发起连接。
+          # 此前写死 localhost:4318 但本机未启动 Collector，导致每 10 秒一批
+          # "Connection refused" ERROR + 堆栈刷屏，干扰业务日志排查。
+          # 接 Grafana Tempo / OpenTelemetry Collector 时再放开：
+          # endpoint: http://localhost:4318/v1/traces
           # 若后端走 gRPC，改下面两行（HTTP 下保持默认即可）
           # transport: grpc
           # endpoint: http://localhost:4317

@@ -43,10 +43,38 @@ public final class MdcContext {
         MDC.clear();
     }
 
+    /** 在第三方线程（如 OkHttp 回调）上绑定父线程的 traceId；null/"-" 时不做任何事。 */
+    public static void bind(String traceId) {
+        if (traceId != null && !"-".equals(traceId)) {
+            MDC.put(TRACE_ID, traceId);
+        }
+    }
+
+    /** 解除 {@link #bind(String)} 的绑定。 */
+    public static void unbind() {
+        MDC.remove(TRACE_ID);
+    }
+
     /** 读取当前 traceId，取不到返回 "-"。 */
     public static String traceId() {
         String id = MDC.get(TRACE_ID);
         return id == null ? "-" : id;
+    }
+
+    /**
+     * 确保当前线程 MDC 中有 traceId：优先用既有值，缺失时用 {@link ReviewTrace#current()} 兜底补回。
+     *
+     * <p>适用于长链路中的关键节点（模型调用、子 Agent、检索前）：即使中途被第三方组件
+     * 清空 MDC，只要 ThreadLocal 追溯上下文还在，下一行日志就能恢复 traceId。</p>
+     */
+    public static void ensure() {
+        if (MDC.get(TRACE_ID) != null) {
+            return;
+        }
+        String id = ReviewTrace.current();
+        if (id != null && !"-".equals(id)) {
+            MDC.put(TRACE_ID, id);
+        }
     }
 
     /** 包装 Runnable：在父线程调用即完成快照，子线程执行时恢复 MDC、执行后清理。 */

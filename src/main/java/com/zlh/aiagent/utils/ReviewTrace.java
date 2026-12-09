@@ -94,10 +94,12 @@ public final class ReviewTrace {
                 : genTraceId();
         Ctx c = new Ctx(id, scene);
         // 出口二：OpenTelemetry。创建根 span 并保持为当前 scope，后续环节自动挂为其子 span。
+        // traceId 属于高基数数据：只能用 highCardinalityKeyValue（进 span attribute），
+        // 若放进 lowCardinality 会被当作 meter tag，导致 Prometheus 同一指标 tag 集不一致而注册失败。
         try {
             c.root = Observation.createNotStarted(ROOT_SPAN, registry)
                     .lowCardinalityKeyValue("scene", nz(scene))
-                    .lowCardinalityKeyValue("review.traceId", id);
+                    .highCardinalityKeyValue("review.traceId", id);
             c.rootScope = c.root.openScope();
         } catch (Exception ignore) {
             c.root = null;
@@ -135,6 +137,7 @@ public final class ReviewTrace {
         if (c == null) {
             return;
         }
+        syncMdc(c);
         long dur = System.currentTimeMillis() - startMs;
         emit("span", stage, dur, kv);
         recordSpan(c, stage, dur, kv);
@@ -150,6 +153,7 @@ public final class ReviewTrace {
         if (c == null) {
             return;
         }
+        syncMdc(c);
         emit("span", stage, null, kv);
         recordSpan(c, stage, null, kv);
     }
@@ -160,6 +164,7 @@ public final class ReviewTrace {
         if (c == null) {
             return;
         }
+        syncMdc(c);
         emit("event", stage, null, kv);
         recordSpan(c, "event:" + nz(stage), null, kv);
     }
@@ -176,6 +181,7 @@ public final class ReviewTrace {
         if (c == null) {
             return;
         }
+        syncMdc(c);
         emit("error", stage, null, merged);
         recordSpan(c, "error:" + nz(stage), null, merged);
     }
@@ -264,18 +270,20 @@ public final class ReviewTrace {
             return;
         }
         try {
+            // 业务字段（session/query/refs 等）都是高基数数据：写 span attribute，不进 meter tag，
+            // 否则同一 stage 名在不同调用间 tag 集不一致，Prometheus 会报 "registration failed" 并丢弃指标
             Observation o = Observation.createNotStarted(nz(stage), registry)
                     .lowCardinalityKeyValue("scene", nz(c.scene))
-                    .lowCardinalityKeyValue("review.traceId", c.traceId);
+                    .highCardinalityKeyValue("review.traceId", c.traceId);
             if (durationMs != null) {
-                o = o.lowCardinalityKeyValue("duration.ms", String.valueOf(durationMs));
+                o = o.highCardinalityKeyValue("duration.ms", String.valueOf(durationMs));
             }
             if (kv != null) {
                 for (int i = 0; i + 1 < kv.length; i += 2) {
                     if (kv[i] == null) {
                         continue;
                     }
-                    o = o.lowCardinalityKeyValue(String.valueOf(kv[i]),
+                    o = o.highCardinalityKeyValue(String.valueOf(kv[i]),
                             kv[i + 1] == null ? "" : String.valueOf(kv[i + 1]));
                 }
             }
@@ -291,6 +299,7 @@ public final class ReviewTrace {
         if (c == null) {
             return; // 无追溯上下文：静默
         }
+        syncMdc(c);
         JSONObject o = new JSONObject();
         o.put("ts", LocalDateTime.now().format(TS));
         o.put("traceId", c.traceId);
@@ -316,6 +325,21 @@ public final class ReviewTrace {
 
     private static String nz(String s) {
         return s == null ? "" : s;
+    }
+
+    /**
+     * 用追溯上下文中的 traceId 兜底同步 MDC。
+     *
+     * <p>背景：流式链路实测出现过 thread 内 MDC 被第三方组件（Observation/tracing bridge 等）
+     * 清空、而 ThreadLocal 中的 {@link Ctx} 仍健在的情况，导致后续日志 traceId 为空、
+     * SiftingAppender 把同一 trace 的记录拆到 {@code _no_trace.jsonl}。
+     * 每次写出口前重新对齐 MDC，成本可忽略，却能保证“有一份 CTX 就有一致的 traceId”。</p>
+     */
+    private static void syncMdc(Ctx c) {
+        String cur = MDC.get(TRACE_ID_KEY);
+        if (cur == null || !cur.equals(c.traceId)) {
+            MDC.put(TRACE_ID_KEY, c.traceId);
+        }
     }
 
     private static String genTraceId() {

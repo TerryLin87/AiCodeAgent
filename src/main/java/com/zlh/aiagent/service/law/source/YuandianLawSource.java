@@ -2,6 +2,8 @@ package com.zlh.aiagent.service.law.source;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.zlh.aiagent.config.LawApiProperties;
 import com.zlh.aiagent.data.law.LawQuery;
 import com.zlh.aiagent.data.law.RetrievedClause;
@@ -15,8 +17,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 华宇元典开放平台数据源（HTTP 主链路）。
@@ -43,6 +47,21 @@ public class YuandianLawSource implements ILawDataSource {
             .writeTimeout(Duration.ofSeconds(5))
             .build();
 
+    // ==================== 生产级加固：缓存 + 日配额 ====================
+
+    /**
+     * 检索结果缓存：元典按积分计费（检索类 5 积分/次），
+     * 同一查询（关键词+条号+法名+topK）在 TTL 内直接复用，不重复扣费。
+     * 懒初始化：TTL/容量来自配置，单测环境未走 Spring 时也能独立使用。
+     */
+    private volatile Cache<String, List<RetrievedClause>> resultCache;
+
+    /** 配额计数所属日期；跨天自动重置。 */
+    private LocalDate quotaDate = LocalDate.now();
+
+    /** 当日已发起的远端请求数（成败均计，保护预算）。 */
+    private final AtomicInteger usedToday = new AtomicInteger();
+
     @Override
     public String name() {
         return props.getYuandian().getName();
@@ -61,6 +80,26 @@ public class YuandianLawSource implements ILawDataSource {
             return List.of();
         }
         long start = System.currentTimeMillis();
+
+        // 1) 缓存优先：命中直接返回，不再扣费
+        String key = cacheKey(query);
+        List<RetrievedClause> cached = cache().getIfPresent(key);
+        if (cached != null) {
+            log.info("元典检索命中缓存: keyword={}, hits={}, 剩余配额={}",
+                    query.getKeyword(), cached.size(), remainingQuota(cfg));
+            ReviewTrace.stage("检索·元典", "keyword", query.getKeyword(),
+                    "hits", cached.size(), "cacheHit", true);
+            return cached;
+        }
+
+        // 2) 日配额：超限当日降级为仅本地源
+        if (!tryAcquireQuota(cfg)) {
+            log.warn("元典日配额已用尽（{}/日），本次检索降级为仅本地源: keyword={}",
+                    cfg.getDailyQuota(), query.getKeyword());
+            ReviewTrace.event("检索·元典·配额耗尽", "keyword", query.getKeyword(),
+                    "quota", cfg.getDailyQuota());
+            return List.of();
+        }
 
         JSONObject payload = new JSONObject();
         payload.put("keyword", query.getKeyword());
@@ -96,11 +135,83 @@ public class YuandianLawSource implements ILawDataSource {
         }
 
         List<RetrievedClause> clauses = parse(resp, cfg);
-        log.info("元典检索: keyword={}, 命中={}, cost={}ms",
-                query.getKeyword(), clauses.size(), System.currentTimeMillis() - start);
+        // 只缓存“成功且非空”的结果：空结果/失败不缓存，避免把一次抖动画成永久降级
+        if (resp != null && !clauses.isEmpty()) {
+            cache().put(key, clauses);
+        }
+        log.info("元典检索: keyword={}, 命中={}, cost={}ms, 剩余配额={}",
+                query.getKeyword(), clauses.size(), System.currentTimeMillis() - start, remainingQuota(cfg));
         ReviewTrace.span("检索·元典", start, "keyword", query.getKeyword(),
-                "hits", clauses.size(), "refs", TraceRefs.refBrief(clauses));
+                "hits", clauses.size(), "cacheHit", false, "refs", TraceRefs.refBrief(clauses));
         return clauses;
+    }
+
+    // ==================== 缓存与配额辅助 ====================
+
+    /** 缓存 key：同一关键词 + 条号 + 法名 + topK 视为同一次检索。 */
+    private static String cacheKey(LawQuery q) {
+        return (q.getKeyword() == null ? "" : q.getKeyword().trim())
+                + "|" + nz(q.getArticleNo()) + "|" + nz(q.getLawName()) + "|" + q.getTopK();
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    /** 懒构建缓存（TTL / 容量读配置，默认 10 分钟 / 500 条）。 */
+    private Cache<String, List<RetrievedClause>> cache() {
+        Cache<String, List<RetrievedClause>> c = resultCache;
+        if (c == null) {
+            synchronized (this) {
+                c = resultCache;
+                if (c == null) {
+                    LawApiProperties.Yuandian cfg = props.getYuandian();
+                    long ttl = cfg.getCacheTtlMinutes() > 0 ? cfg.getCacheTtlMinutes() : 10;
+                    int max = cfg.getCacheMaxSize() > 0 ? cfg.getCacheMaxSize() : 500;
+                    c = Caffeine.newBuilder()
+                            .maximumSize(max)
+                            .expireAfterWrite(Duration.ofMinutes(ttl))
+                            .build();
+                    resultCache = c;
+                }
+            }
+        }
+        return c;
+    }
+
+    /** 申请一次远端调用配额；quota<=0 表示不限制。 */
+    private boolean tryAcquireQuota(LawApiProperties.Yuandian cfg) {
+        int quota = cfg.getDailyQuota();
+        if (quota <= 0) {
+            return true;
+        }
+        LocalDate today = LocalDate.now();
+        synchronized (this) {
+            if (!today.equals(quotaDate)) {
+                quotaDate = today;
+                usedToday.set(0);
+            }
+            if (usedToday.get() >= quota) {
+                return false;
+            }
+            usedToday.incrementAndGet();
+            return true;
+        }
+    }
+
+    /** 当日剩余配额（quota<=0 时返回 -1 表示不限制）。 */
+    private int remainingQuota(LawApiProperties.Yuandian cfg) {
+        int quota = cfg.getDailyQuota();
+        if (quota <= 0) {
+            return -1;
+        }
+        synchronized (this) {
+            if (!LocalDate.now().equals(quotaDate)) {
+                quotaDate = LocalDate.now();
+                usedToday.set(0);
+            }
+            return Math.max(0, quota - usedToday.get());
+        }
     }
 
     /** 容错解析：字段名按多候选兼容，缺 content 与 lawName 的条目直接丢弃。 */

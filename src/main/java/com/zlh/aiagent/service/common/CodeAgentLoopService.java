@@ -17,6 +17,7 @@ import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.CancellationToken;
+import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.ReviewTrace;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
@@ -524,8 +525,7 @@ public class CodeAgentLoopService {
         // 引用提取结果落盘：回答里真正引用了哪些法条（法名+条号），
         // 与检索阶段「检索·聚合」对账，可定位“检索到但未引用 / 引用了不存在的 id”
         List<String> cited = citations.stream()
-                .map(c -> (c.getLawName() == null ? "" : c.getLawName())
-                        + " 第" + (c.getArticleNo() == null ? "?" : c.getArticleNo()) + "条")
+                .map(CodeAgentLoopService::lawArticleLabel)
                 .toList();
         log.info("[CITATION] session={} requested={} resolved={} refs={}",
                 sessionId, ids.size(), citations.size(), cited);
@@ -533,6 +533,27 @@ public class CodeAgentLoopService {
                 "requested", ids.size(), "resolved", citations.size(),
                 "refs", String.join("|", cited));
         return citations;
+    }
+
+    /**
+     * 拼接「法名 + 条号」展示文本。
+     *
+     * <p>数据源返回的 articleNo 可能已自带“第…条”（如“第七条”），
+     * 也可能只有裸数字；统一归一化，避免日志里出现“第第七条条”。</p>
+     */
+    private static String lawArticleLabel(Citation c) {
+        String law = c.getLawName() == null ? "" : c.getLawName();
+        String no = c.getArticleNo() == null ? "" : c.getArticleNo().trim();
+        if (no.isEmpty()) {
+            return law + " 第?条";
+        }
+        if (no.startsWith("第") && no.endsWith("条")) {
+            return law + " " + no;
+        }
+        if (no.startsWith("第")) {
+            return law + " " + no + "条";
+        }
+        return law + " 第" + no + "条";
     }
 
     /**
@@ -654,6 +675,8 @@ public class CodeAgentLoopService {
         // 全链路追溯：SSE 子线程里重新挂上 traceId（由 ChatController 透传进来），
         // 使流式路径的模型 / 工具 / 检索埋点与请求入口同属一条 trace
         boolean traceBegun = ensureTrace("agent-stream");
+        // 长链路中被第三方组件清空 MDC 时自愈（有 CTX 就能补回 traceId）
+        MdcContext.ensure();
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
 
         resetToolsForSession(sessionId);
@@ -662,17 +685,25 @@ public class CodeAgentLoopService {
 
         try {
             ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, callback);
+            // 准备阶段（意图处理器/记忆/检索）可能触发内部组件清理 MDC，进入执行前再对齐一次
+            MdcContext.ensure();
 
             // 命中子Agent：真流式执行（子 Agent 内部逐 token 下发）
             if (prep.streamSubAgent != null) {
                 AgentSession session = prep.session;
                 try {
+                    // 透传 sessionId：法务咨询等子 Agent 需要读取本会话历史实现多轮追问
+                    Map<String, Object> subContext = new HashMap<>();
+                    subContext.put("sessionId", sessionId);
                     String subContent = prep.streamSubAgent.executeStream(
-                            prep.streamTask, new HashMap<>(), callback);
+                            prep.streamTask, subContext, callback);
                     if (cancelToken != null && cancelToken.isCancelled()) {
                         throw new CancellationToken.CancelledException("请求已取消");
                     }
                     String finalContent = subContent == null ? "" : subContent;
+                    // 子 Agent 直接向 callback 下发 token，外层 fullText 不会累积；
+                    // 这里补记一次，保证 trace_end 的 responseLen 与真实响应一致
+                    fullText.append(finalContent);
                     // 写记忆（短期 + 长期），与同步路径保持一致
                     session.getChatMemory().add(UserMessage.from(userMessage));
                     session.getChatMemory().add(AiMessage.from(finalContent));
@@ -707,6 +738,7 @@ public class CodeAgentLoopService {
             checkCancelled(cancelToken);
 
             // ★ 核心：直接调用流式接口
+            MdcContext.ensure();
             long modelStart = ReviewTrace.mark();
             final long[] firstTokenAt = {0};
             dev.langchain4j.service.TokenStream tokenStream = assistant.chatStream(sessionId, finalUserMessage);
@@ -1114,6 +1146,8 @@ public class CodeAgentLoopService {
         if (intentHandlers != null && !intentHandlers.isEmpty()) {
             Map<String, Object> handlerContext = new HashMap<>();
             handlerContext.put("cancelToken", cancelToken);
+            // 透传 sessionId：子 Agent 可通过会话历史实现多轮问答
+            handlerContext.put("sessionId", sessionId);
 
             for (IIntentHandler handler : intentHandlers) {
                 if (handler.matches(finalUserMessage)) {
@@ -1168,7 +1202,9 @@ public class CodeAgentLoopService {
                         return result;
                     }
                 }
-                SubAgentResult routed = subAgentRoutingService.executeDecision(decision, new HashMap<>());
+                Map<String, Object> routeContext = new HashMap<>();
+                routeContext.put("sessionId", sessionId);
+                SubAgentResult routed = subAgentRoutingService.executeDecision(decision, routeContext);
                 if (routed != null && routed.isSuccess() && routed.getContent() != null) {
                     log.info("子 Agent 自动路由命中: {}（{}）", decision.agentName(), decision.reason());
                     String content = routed.getContent();

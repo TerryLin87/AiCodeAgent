@@ -4,6 +4,7 @@ import com.zlh.aiagent.data.common.CommonIntentResult;
 import com.zlh.aiagent.instances.IIntentHandler;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
+import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +49,10 @@ public class ContractReviewIntentHandler implements IIntentHandler {
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3_000);
         factory.setReadTimeout(30_000);
-        return new RestTemplate(factory);
+        RestTemplate rt = new RestTemplate(factory);
+        // 双服务联调：列合同文件的调用也带上 traceId，出问题时两边日志能对齐
+        rt.getInterceptors().add(new TraceHeaderInterceptor());
+        return rt;
     }
 
     /**

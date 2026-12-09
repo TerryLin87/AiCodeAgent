@@ -32,6 +32,12 @@ public class McpNoiseFilter extends Filter<ILoggingEvent> {
                 || msg.contains("notifications/initialized")) {
             return FilterReply.DENY;
         }
+        // SSE 心跳回包：langchain4j 把每个 SSE 帧按行打印，ping 的响应体固定为
+        // data:{"jsonrpc":"2.0","id":N,"result":{}}——每 30 秒一条，纯噪声。
+        // 正常工具响应的 result 非空，不受影响。
+        if (msg.contains("SSE event received:") && msg.contains("\"result\":{}")) {
+            return FilterReply.DENY;
+        }
         return FilterReply.NEUTRAL;
     }
 }
