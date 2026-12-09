@@ -7,9 +7,12 @@ import com.zlh.aiagent.instances.IAgentStreamCallback;
 import com.zlh.aiagent.instances.IStreamChatCallback;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.zlh.aiagent.model.DeepSeekModel;
+import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.service.law.LawRetrievalService;
 import com.zlh.aiagent.tools.AgentTools;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -46,6 +49,15 @@ public class LegalConsultationSubAgent implements ISubAgent {
     @Autowired
     private AgentTools agentTools;
 
+    @Autowired
+    private SessionManager sessionManager;
+
+    /** 读取的历史消息条数上限（约最近 3 轮问答）。 */
+    private static final int HISTORY_MAX_MESSAGES = 6;
+
+    /** 单条历史消息截断长度，防止早期长答案把 Prompt 撑爆。 */
+    private static final int HISTORY_ITEM_MAX_CHARS = 400;
+
     @Override
     public String getName() {
         return "legal-consultation";
@@ -81,8 +93,8 @@ public class LegalConsultationSubAgent implements ISubAgent {
             // 2. 注册引用（关键：让外层 extractCitations 能拿到）
             String refTag = agentTools.registerCitations(clauses);
 
-            // 3. 拼装 Prompt 并同步调用
-            ChatRequest request = buildRequest(task, clauses, refTag);
+            // 3. 拼装 Prompt 并同步调用（带本会话历史，支持多轮追问）
+            ChatRequest request = buildRequest(task, clauses, refTag, sessionIdOf(context));
 
             ChatResponse response = deepSeekModel.doChat(request);
             String answer = response.aiMessage().text();
@@ -113,8 +125,8 @@ public class LegalConsultationSubAgent implements ISubAgent {
             // 2. 注册引用（在 SSE 线程内执行，sessionId 正确）
             String refTag = agentTools.registerCitations(clauses);
 
-            // 3. 拼装 Prompt
-            ChatRequest request = buildRequest(task, clauses, refTag);
+            // 3. 拼装 Prompt（带本会话历史，支持多轮追问）
+            ChatRequest request = buildRequest(task, clauses, refTag, sessionIdOf(context));
 
             // 4. 逐 token 透传（剥离 [ref:...] 标记，跨分片的未闭合 '[ref' 暂缓发送）
             StringBuilder full = new StringBuilder();
@@ -172,8 +184,8 @@ public class LegalConsultationSubAgent implements ISubAgent {
         }
     }
 
-    /** 拼装法务咨询请求：系统提示 + 检索到的法条 + 用户问题 + 引用标记 */
-    private ChatRequest buildRequest(String task, List<RetrievedClause> clauses, String refTag) {
+    /** 拼装法务咨询请求：系统提示 + 检索到的法条 + 历史对话 + 用户问题 + 引用标记 */
+    private ChatRequest buildRequest(String task, List<RetrievedClause> clauses, String refTag, String sessionId) {
         String systemPrompt = """
                 你是一个专业的法务咨询助手。
                 请严格依据【检索到的法条】回答用户问题，禁止使用自身常识编造法条。
@@ -191,6 +203,12 @@ public class LegalConsultationSubAgent implements ISubAgent {
                         .append("：").append(c.getContent()).append("\n");
             }
         }
+        // 历史对话：用于理解“那这种情形呢”之类的追问，避免每轮都从零开始
+        String history = historyBlock(sessionId);
+        if (!history.isEmpty()) {
+            userPrompt.append("\n【历史对话（仅用于理解追问，不要重复回答）】\n").append(history);
+        }
+
         userPrompt.append("\n【用户问题】\n").append(task);
         userPrompt.append("\n\n").append(refTag);
 
@@ -202,6 +220,54 @@ public class LegalConsultationSubAgent implements ISubAgent {
                 .build();
     }
 
+
+    /**
+     * 本会话最近的问答历史，拼成“用户/助手”文本块；无会话或无历史返回空串。
+     *
+     * <p>多轮记忆的来源是 {@link SessionManager} 的会话 ChatMemory——主流式/同步链路
+     * 在每轮结束后已把问答写入会话，这里只负责读回来注入 Prompt，不做二次落库。</p>
+     */
+    private String historyBlock(String sessionId) {
+        if (sessionId == null || sessionId.isBlank() || sessionManager == null) {
+            return "";
+        }
+        List<ChatMessage> recent = sessionManager.getRecentMessages(sessionId, HISTORY_MAX_MESSAGES);
+        if (recent == null || recent.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (ChatMessage msg : recent) {
+            String role;
+            String text;
+            if (msg instanceof UserMessage um) {
+                role = "用户";
+                text = um.singleText();
+            } else if (msg instanceof AiMessage am) {
+                role = "助手";
+                text = am.text();
+            } else {
+                // 工具调用/工具结果不进入咨询上下文
+                continue;
+            }
+            if (text == null || text.isBlank()) {
+                continue;
+            }
+            if (text.length() > HISTORY_ITEM_MAX_CHARS) {
+                text = text.substring(0, HISTORY_ITEM_MAX_CHARS) + "…";
+            }
+            sb.append(role).append("：").append(text).append("\n");
+        }
+        return sb.toString();
+    }
+
+    /** 从上下文取 sessionId（由主链路透传；缺失时退化为无记忆，不影响单轮问答）。 */
+    private static String sessionIdOf(Map<String, Object> context) {
+        if (context == null) {
+            return null;
+        }
+        Object v = context.get("sessionId");
+        return v == null ? null : v.toString();
+    }
 
     @Override
     public List<String> getExcludeKeywords() {
