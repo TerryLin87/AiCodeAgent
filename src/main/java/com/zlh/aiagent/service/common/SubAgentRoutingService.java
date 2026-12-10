@@ -139,17 +139,10 @@ public class SubAgentRoutingService {
         // 3. 加载全局MCP强信号关键词（命中直接走MCP，不进任何子Agent）
         List<String> mcpKeywords = domainConfig == null ? null : domainConfig.getMcpRoutingKeywords();
         if (mcpKeywords != null) {
-            mcpStrongKeywords.addAll(mcpKeywords.stream().map(String::toLowerCase).toList());
-        }
-        // law域默认MCP强信号：合同审查/风险审查/输出报告/类案检索 等需要多工具调用的场景
-        if (domainConfig != null && "law".equals(domainConfig.getName())) {
-            mcpStrongKeywords.addAll(Arrays.asList(
-                    "类案检索", "相似案例", "判例", "裁判要旨",
-                    "对比合同", "合同对比", "批量审查", "上传合同",
-                    // 文书起草与所内知识检索依赖主链路的本地工具，不能进咨询子 Agent
-                    "起草", "律师函", "起诉状", "答辩状", "法律意见书",
-                    "知识库", "我们所", "所内", "内部制度", "内部规定"
-            ));
+            mcpStrongKeywords.addAll(mcpKeywords.stream()
+                    .filter(Objects::nonNull)
+                    .map(s -> s.toLowerCase(Locale.ROOT))
+                    .toList());
         }
 
         routingPrompt = buildRoutingPrompt();
@@ -372,25 +365,28 @@ public class SubAgentRoutingService {
 
         sb.append("【可选处理方式】\n");
         sb.append("- name=\"mcp\": 走大模型自主工具调用链路，适合需要调用多个工具、复杂任务、需要执行操作/生成报告/审查/多步推理的场景。\n");
+        Set<String> excludedAgents = domainConfig != null && domainConfig.getRoutingExcludedAgents() != null
+                ? new HashSet<>(domainConfig.getRoutingExcludedAgents())
+                : Set.of();
         for (ISubAgent a : agentIndex.values()) {
+            // plan 等元 Agent 由主循环按复杂度触发，不参与一句话路由
+            if (excludedAgents.contains(a.getName())) {
+                continue;
+            }
             sb.append("- name=\"").append(a.getName()).append("\": ")
                     .append(a.getCapability().replace("\n", " "))
                     .append("\n");
         }
 
         sb.append("\n选择规则:\n");
-        // 根据当前领域生成对应规则
-        String domain = domainConfig != null ? domainConfig.getName() : "code";
-        if ("code".equals(domain)) {
-            sb.append("1. 验证/检查/评审类代码任务选 verify；\n");
-            sb.append("2. 复杂任务拆解/重构方案/多步骤实现选 plan；\n");
-            sb.append("3. 搜索代码/读文件/查调用关系/看结构选 explore；\n");
-            sb.append("4. 如果任务需要同时调用多个工具、执行复杂操作、生成报告，选 mcp；\n");
-            sb.append("5. 如果都不明确，选 ").append(defaultAgentName()).append("。\n");
-        } else if ("law".equals(domain)) {
-            sb.append("1. 简单法律咨询、法条查询、法律问题解答，选 legal-consultation；\n");
-            sb.append("2. 类案检索、相似案例、判例、裁判要旨，选 mcp；\n");
-            sb.append("3. 如果都不明确，选 mcp。\n");
+        List<String> rules = domainConfig == null ? null : domainConfig.getRoutingRules();
+        if (rules != null && !rules.isEmpty()) {
+            int i = 1;
+            for (String rule : rules) {
+                if (rule != null && !rule.isBlank()) {
+                    sb.append(i++).append(". ").append(rule.trim()).append("\n");
+                }
+            }
         } else {
             sb.append("1. 优先选最匹配的专门子Agent；\n");
             sb.append("2. 复杂多步任务、需要调用多个工具的任务，选 mcp；\n");
@@ -446,9 +442,9 @@ public class SubAgentRoutingService {
             return new RouteDecision(selectedAgent, task, "关键词命中: " + hitKeyword, false);
         }
 
-        // 2. 默认兜底：law域默认走MCP，其他域走DomainConfig.defaultAgent
-        if ("law".equals(domainConfig != null ? domainConfig.getName() : "")) {
-            return new RouteDecision("", task, "law域无匹配关键词，默认走MCP", false);
+        // 2. 默认兜底：按领域配置决定走 MCP 还是 defaultAgent
+        if (domainConfig != null && domainConfig.isRouteToMcpByDefault()) {
+            return new RouteDecision("", task, "无匹配关键词，默认走MCP", false);
         }
         String defaultAgent = defaultAgentName();
         if (agentIndex.containsKey(defaultAgent)) {
@@ -474,7 +470,9 @@ public class SubAgentRoutingService {
      */
     public boolean isComplexTask(String task) {
         if (task == null) return false;
-        if (task.length() > 60) return true;
+        boolean planByLength = domainConfig == null || domainConfig.isPlanByLength();
+        // 长度只是弱信号；短问题领域（如法务的日期计算）关闭，必须命中复杂关键词
+        if (planByLength && task.length() > 60) return true;
         List<String> keywords = domainConfig != null && domainConfig.getComplexKeywords() != null
                 ? domainConfig.getComplexKeywords()
                 : Arrays.asList("分析", "重构", "方案", "实现", "修改", "影响", "怎么", "如何",
@@ -484,6 +482,7 @@ public class SubAgentRoutingService {
         for (String w : keywords) {
             if (lower.contains(w)) hit++;
         }
+        // 至少命中两个复杂关键词才规划，避免“不要展开分析”这类措辞误触发
         return hit >= 2;
     }
 

@@ -1,7 +1,8 @@
-package com.zlh.aiagent.service.code.subagent;
+package com.zlh.aiagent.service.common.planner;
 
 import com.zlh.aiagent.config.DomainConfig;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
+import com.zlh.aiagent.instances.IPlanner;
 import com.zlh.aiagent.instances.IToolPlugin;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -20,12 +21,14 @@ import dev.langchain4j.model.chat.request.json.JsonArraySchema;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.request.json.JsonSchema;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.service.tool.ToolProvider;
+import dev.langchain4j.service.tool.ToolProviderRequest;
+import dev.langchain4j.service.tool.ToolProviderResult;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -38,8 +41,7 @@ import java.util.stream.Collectors;
  * <p>新增工具时无需改本类——只要工具方法带 {@code @Tool} 注解，就能被自动收集。
  */
 @Component
-@ConditionalOnProperty(name = "agent.domain.name", havingValue = "code", matchIfMissing = false)
-public class PlanSubAgent implements ISubAgent {
+public class PlanSubAgent implements ISubAgent, IPlanner {
 
     private static final Logger log = LoggerFactory.getLogger(PlanSubAgent.class);
 
@@ -58,8 +60,13 @@ public class PlanSubAgent implements ISubAgent {
     @Autowired
     private DomainConfig domainConfig;
 
-    /** 可用动作清单，启动时自动收集 */
+    @Autowired(required = false)
+    @Qualifier("mcpToolProvider")
+    private ToolProvider mcpToolProvider;
+
+    /** 可用动作清单，启动时收集本地工具，MCP 工具按需刷新 */
     private volatile Set<String> availableActions = Set.of();
+    private volatile long lastMcpRefreshAt = 0L;
 
     public PlanSubAgent(@Qualifier("DeepSeekModel") ChatModel chatModel) {
         this.chatModel = chatModel;
@@ -94,7 +101,36 @@ public class PlanSubAgent implements ISubAgent {
         }
 
         this.availableActions = Set.copyOf(actions);
-        log.info("PlanSubAgent 自动收集 {} 个可用动作: {}", actions.size(), actions);
+        log.info("PlanSubAgent 自动收集 {} 个本地动作: {}", actions.size(), actions);
+    }
+
+    /**
+     * 合并 MCP 工具动作（带 60s 冷却，避免每次规划都拉取工具列表）。
+     */
+    private void refreshMcpActions() {
+        if (mcpToolProvider == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastMcpRefreshAt < 60_000L) return;
+        lastMcpRefreshAt = now;
+        try {
+            ToolProviderResult result = mcpToolProvider.provideTools(
+                    ToolProviderRequest.builder()
+                            .userMessage(UserMessage.from("collect-actions"))
+                            .build());
+            if (result == null || result.tools() == null || result.tools().isEmpty()) {
+                return;
+            }
+            Set<String> merged = new LinkedHashSet<>(availableActions);
+            result.tools().keySet().forEach(spec -> {
+                if (spec != null && spec.name() != null) {
+                    merged.add(spec.name());
+                }
+            });
+            this.availableActions = Set.copyOf(merged);
+            log.debug("PlanSubAgent 合并 MCP 动作后共 {} 个", merged.size());
+        } catch (Exception e) {
+            log.debug("PlanSubAgent 拉取 MCP 动作失败: {}", e.getMessage());
+        }
     }
 
     /**
@@ -123,6 +159,14 @@ public class PlanSubAgent implements ISubAgent {
 
     @Override
     public String getCapability() {
+        if ("law".equals(domainName())) {
+            return """
+                    法务任务规划专家 - 当需要拆解复杂法务任务时使用我：
+                    - 把复杂需求拆解成 2-6 个可顺序执行的步骤
+                    - 推荐每步使用的工具（法条检索/知识库/合同解析/文书起草）
+                    - 适合多步骤合同审查、研究、材料整理类任务
+                    """;
+        }
         return """
                 任务规划专家 - 当需要拆解复杂任务、制定执行方案时使用我：
                 - 把复杂需求拆解成 2-6 个可顺序执行的步骤
@@ -134,12 +178,21 @@ public class PlanSubAgent implements ISubAgent {
 
     @Override
     public String getDomain() {
-        return "code";
+        return domainName();
     }
 
     @Override
     public List<String> getRoutingKeywords() {
+        // law 域的 Plan 只在主循环内部按复杂度触发，不参与“把整句话路由给 plan”的判定
+        if ("law".equals(domainName())) {
+            return List.of();
+        }
         return List.of("规划", "方案", "拆解", "分步", "怎么实现", "如何实现", "重构", "步骤");
+    }
+
+    private String domainName() {
+        return domainConfig != null && domainConfig.getName() != null
+                ? domainConfig.getName() : "code";
     }
 
     @Override
@@ -190,6 +243,7 @@ public class PlanSubAgent implements ISubAgent {
         if (availableActions.isEmpty()) {
             collectAvailableActions();
         }
+        refreshMcpActions();
 
         if (cancelToken != null) cancelToken.throwIfCancelled();
 
@@ -254,6 +308,23 @@ public class PlanSubAgent implements ISubAgent {
     }
 
     private String plannerSystemPrompt() {
+        if ("law".equals(domainName())) {
+            return """
+                    你是一个律所法务任务规划器（Planner）。把用户的任务拆解成 %d-%d 个可顺序执行的步骤。
+
+                    硬性要求：
+                    1. 只输出 JSON，不要任何解释、不要 markdown 代码块标记。
+                    2. 顶层字段：taskSummary（一句话复述任务目标）、steps（数组，按执行顺序排列）。
+                    3. 每个 step 含四个字段：order（从 1 开始）、action、description、arguments。
+                    4. action 必须从下面的可用动作清单里选，不要自造：
+                    %s
+                    5. arguments 必须是一个 JSON 字符串（注意：是字符串，不是 JSON 对象），没有入参时填 "{}"。
+                    6. description 用中文，说明这一步做什么，以及它依赖前序哪一步的产出。
+                    7. 只规划完成用户目标所需的最少步骤；仅在用户明确要求“起草/撰写/导出文书”时，
+                       才使用 draftLegalDocument/exportToWord。普通问答、检索、日期/利息计算不要生成文书步骤；
+                       步骤之间不要重复检索同一内容。
+                    """.formatted(MIN_STEPS, MAX_STEPS, String.join(", ", availableActions));
+        }
         return """
                 你是一个代码任务规划器（Planner）。把用户的任务拆解成 %d-%d 个可顺序执行的步骤。
 
@@ -393,11 +464,20 @@ public class PlanSubAgent implements ISubAgent {
     }
 
     private AiMessage fallbackPlan(String task) {
-        // 兜底计划优先用 hybridSearch；若不在可用清单，用第一个可用动作
-        String fallbackAction = availableActions.contains("hybridSearch")
-                ? "hybridSearch"
-                : (availableActions.isEmpty() ? "hybridSearch" : availableActions.iterator().next());
-        String arguments = wrapAsRaw(task);
+        // 兜底：优先选一个“检索类”动作，参数统一用 query
+        String fallbackAction;
+        if ("law".equals(domainName())) {
+            fallbackAction = availableActions.contains("searchFirmKnowledge")
+                    ? "searchFirmKnowledge"
+                    : (availableActions.contains("findRelatedLaws")
+                    ? "findRelatedLaws"
+                    : (availableActions.isEmpty() ? "searchFirmKnowledge" : availableActions.iterator().next()));
+        } else {
+            fallbackAction = availableActions.contains("hybridSearch")
+                    ? "hybridSearch"
+                    : (availableActions.isEmpty() ? "hybridSearch" : availableActions.iterator().next());
+        }
+        String arguments = queryArguments(task, fallbackAction);
         ToolExecutionRequest step = ToolExecutionRequest.builder()
                 .id("step-1")
                 .name(fallbackAction)
@@ -408,6 +488,20 @@ public class PlanSubAgent implements ISubAgent {
                 + "1. [" + fallbackAction + "] 降级方案：未能生成结构化计划，先做一次检索定位相关代码\n"
                 + "   参数：" + arguments + "\n";
         return AiMessage.from(text, List.of(step));
+    }
+
+    private String queryArguments(String task, String action) {
+        boolean queryAction = "hybridSearch".equals(action)
+                || "searchFirmKnowledge".equals(action)
+                || "findRelatedLaws".equals(action);
+        if (!queryAction) {
+            return "{}";
+        }
+        try {
+            return objectMapper.writeValueAsString(Map.of("query", task));
+        } catch (Exception e) {
+            return "{}";
+        }
     }
 
     private void logUsage(String mode, ChatResponse response) {

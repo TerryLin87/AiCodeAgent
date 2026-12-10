@@ -10,10 +10,6 @@ import com.zlh.aiagent.instances.*;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.model.DeepSeekStreamingChatModel;
-import com.zlh.aiagent.service.code.SelfEvaluationService;
-import com.zlh.aiagent.service.code.subagent.PlanSubAgent;
-import com.zlh.aiagent.service.law.ContractReviewAgentService;
-import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.CancellationToken;
@@ -23,11 +19,11 @@ import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.mcp.McpToolProvider;
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.MemoryId;
+import dev.langchain4j.service.tool.ToolProvider;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -91,9 +87,6 @@ public class CodeAgentLoopService {
     private static final int MEMORY_WINDOW = AgentSession.DEFAULT_MAX_MESSAGES;
     private static final int MAX_CACHED_MEMORIES = 1000;
 
-    @Autowired
-    private ContractReviewAgentService contractReviewAgentService;
-
     //endregion
 
     //region 【B】依赖注入
@@ -112,7 +105,7 @@ public class CodeAgentLoopService {
     private SessionManager sessionManager;
 
     @Autowired(required = false)
-    private PlanSubAgent planSubAgent;
+    private IPlanner planner;
 
     @Autowired
     private SubAgentRoutingService subAgentRoutingService;
@@ -133,19 +126,29 @@ public class CodeAgentLoopService {
     private DomainConfig domainConfig;
 
     @Autowired(required = false)
-    private McpToolProvider mcpToolProvider;
+    @Qualifier("mcpToolProvider")
+    private ToolProvider mcpToolProvider;
 
     @Autowired
     private UserStateTracker userStateTracker;
 
     @Autowired
-    private AgentTools agentTools;
+    private CitationStore citationStore;
 
     @Autowired
     private WorkingMemoryService workingMemoryService;
 
     @Autowired
     private ToolCallTrace toolCallTrace;
+
+    @Autowired
+    private com.zlh.aiagent.service.common.response.ResponsePostProcessor postProcessor;
+
+    @Autowired
+    private AgentRunBudget agentRunBudget;
+
+    @Autowired
+    private com.zlh.aiagent.recorder.AgentRunRecorder agentRunRecorder;
 
     @Autowired(required = false)
     private List<IIntentHandler> intentHandlers;
@@ -286,11 +289,16 @@ public class CodeAgentLoopService {
         boolean traceBegun = ensureTrace("agent-chat");
         log.info("Agent 开始执行: session={}, message={}", sessionId, userMessage);
         long startTime = System.currentTimeMillis();
+        String route = "mcp";
+        String status = "OK";
+        String errorMessage = null;
 
         resetToolsForSession(sessionId);
+        agentRunBudget.start(sessionId);
 
         try {
             ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, null);
+            route = prep.route != null ? prep.route : "mcp";
             if (prep.subAgentResult != null) {
                 return prep.subAgentResult;
             }
@@ -315,6 +323,11 @@ public class CodeAgentLoopService {
             // 反思与自动修正
             response = applyReflexion(sessionId, userMessage, response, cancelToken);
 
+            // 预算耗尽：明确告知用户结论基于已有信息，避免“假成功”
+            if (agentRunBudget.isExhausted(sessionId) && response != null) {
+                response = response + "\n\n> 注：本轮已达到执行预算，以上结论基于已获取的信息；未完成部分请缩小范围后重试。";
+            }
+
             checkCancelled(cancelToken);
 
             // 持久化长期记忆
@@ -335,18 +348,51 @@ public class CodeAgentLoopService {
             return response;
 
         } catch (CancellationToken.CancelledException ce) {
+            status = "CANCELLED";
+            errorMessage = ce.getMessage();
             log.info("会话 {} 执行被取消，不持久化本轮结果", sessionId);
             ReviewTrace.event("cancelled", "session", sessionId, "path", "sync");
             throw ce;
         } catch (Exception e) {
+            status = "ERROR";
+            errorMessage = e.getMessage();
             log.error("Agent 执行异常", e);
             ReviewTrace.error("doExecute", e, "session", sessionId);
             return "Agent 执行失败: " + e.getMessage() + "\n\n建议: " + getRecoverySuggestion(e);
         } finally {
+            AgentRunBudget.Result budget = agentRunBudget.finish(sessionId);
+            if (budget.exhausted()) {
+                log.warn("会话 {} 本轮预算耗尽: {}", sessionId, budget.reason());
+                if (!"ERROR".equals(status) && !"CANCELLED".equals(status)) {
+                    status = "BUDGET";
+                }
+            }
+            recordRun(sessionId, userMessage, route, status, budget, startTime, errorMessage);
             if (traceBegun) {
                 ReviewTrace.end("session", sessionId, "path", "sync");
             }
             cleanupPendingContext(sessionId);
+        }
+    }
+
+    private void recordRun(String sessionId, String userMessage, String route, String status,
+                           AgentRunBudget.Result budget, long startTime, String errorMessage) {
+        try {
+            Long uid = com.zlh.aiagent.utils.UserContext.getUserId();
+            agentRunRecorder.record(
+                    sessionId,
+                    uid == null ? null : String.valueOf(uid),
+                    com.zlh.aiagent.utils.UserContext.getTenantId(),
+                    domainConfig.getName(),
+                    route,
+                    userMessage,
+                    toolCallTrace.get(sessionId).size(),
+                    System.currentTimeMillis() - startTime,
+                    status,
+                    budget.exhausted(),
+                    errorMessage);
+        } catch (Exception e) {
+            log.debug("记录 Agent 运行信息失败: {}", e.getMessage());
         }
     }
 
@@ -451,16 +497,14 @@ public class CodeAgentLoopService {
 
                     try {
                         checkCancelled(effectiveToken);
-                        agentTools.clearCitationCache(sessionId);
+                        citationStore.clearSession(sessionId);
 
                         String rawContent = doExecute(sessionId, userMessage, effectiveToken);
 
-                        List<Citation> citations = extractCitations(sessionId,rawContent);
-                        String cleanContent = rawContent == null ? ""
-                                : rawContent.replaceAll("\\n?\\[ref:[^]]+]", "").trim();
-
-                        //物理拦截幻觉法名
-                        cleanContent = sanitizeHallucinatedLaws(sessionId,cleanContent);
+                        com.zlh.aiagent.service.common.response.ResponsePostProcessor.Processed processed =
+                                postProcessor.process(sessionId, rawContent);
+                        List<Citation> citations = processed.citations();
+                        String cleanContent = processed.content();
 
                         List<String> toolCalls = toolCallTrace.getToolNames(sessionId);
                         Map<String, Object> metadata = new HashMap<>();
@@ -470,6 +514,11 @@ public class CodeAgentLoopService {
                             metadata.put("completedSteps", wm.getCompletedSteps());
                             metadata.put("totalSteps", wm.getTotalSteps());
                             metadata.put("currentPhase", wm.getCurrentPhase());
+                        }
+
+                        // 后处理是否发生过清洗，供前端提示
+                        if (processed.corrected()) {
+                            metadata.put("corrected", true);
                         }
 
                         return AgentResponse.builder()
@@ -503,98 +552,7 @@ public class CodeAgentLoopService {
     }
 
     public List<Citation> extractCitations(String sessionId, String content) {
-        if (content == null || content.isBlank()) return List.of();
-        Set<String> ids = new LinkedHashSet<>();
-        Matcher m = Pattern.compile("\\[ref:([^\\]]+)\\]").matcher(content);
-        while (m.find()) {
-            for (String id : m.group(1).split(",")) {
-                String trimmed = id.trim();
-                if (!trimmed.isEmpty()) ids.add(trimmed);
-            }
-        }
-        // 只取本会话（含 MCP 全局桶）的引用缓存，并发会话之间互不影响
-        Map<String, RetrievalResult> cache = agentTools.citationsOf(sessionId);
-        List<Citation> citations = new ArrayList<>();
-        for (String id : ids) {
-            RetrievalResult r = cache.get(id);
-            if (r != null) {
-                Citation c = Citation.from(r);
-                if (c != null) citations.add(c);
-            }
-        }
-        // 引用提取结果落盘：回答里真正引用了哪些法条（法名+条号），
-        // 与检索阶段「检索·聚合」对账，可定位“检索到但未引用 / 引用了不存在的 id”
-        List<String> cited = citations.stream()
-                .map(CodeAgentLoopService::lawArticleLabel)
-                .toList();
-        log.info("[CITATION] session={} requested={} resolved={} refs={}",
-                sessionId, ids.size(), citations.size(), cited);
-        ReviewTrace.event("引用·提取", "session", sessionId,
-                "requested", ids.size(), "resolved", citations.size(),
-                "refs", String.join("|", cited));
-        return citations;
-    }
-
-    /**
-     * 拼接「法名 + 条号」展示文本。
-     *
-     * <p>数据源返回的 articleNo 可能已自带“第…条”（如“第七条”），
-     * 也可能只有裸数字；统一归一化，避免日志里出现“第第七条条”。</p>
-     */
-    private static String lawArticleLabel(Citation c) {
-        String law = c.getLawName() == null ? "" : c.getLawName();
-        String no = c.getArticleNo() == null ? "" : c.getArticleNo().trim();
-        if (no.isEmpty()) {
-            return law + " 第?条";
-        }
-        if (no.startsWith("第") && no.endsWith("条")) {
-            return law + " " + no;
-        }
-        if (no.startsWith("第")) {
-            return law + " " + no + "条";
-        }
-        return law + " 第" + no + "条";
-    }
-
-    /**
-     * 清洗大模型回答中的幻觉法名：
-     * 将不在本次检索白名单里的《xxx法》降级为普通文本，或者直接剔除。
-     */
-    private String sanitizeHallucinatedLaws(String sessionId, String answer) {
-        if (answer == null || answer.isBlank()) return answer;
-
-        // 本会话 + MCP 全局桶的合法法名白名单，并发会话互不影响
-        Set<String> validLaws = agentTools.citationsOf(sessionId).values().stream()
-                .map(r -> r.getMetadata("lawName"))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        if (validLaws.isEmpty()) {
-            return answer.replaceAll("《([^》]{2,40})》", "$1");
-        }
-
-        Pattern pattern = Pattern.compile("《([^》]{2,40})》");
-        Matcher matcher = pattern.matcher(answer);
-        StringBuilder sb = new StringBuilder();
-
-        while (matcher.find()) {
-            String mentionedLaw = matcher.group(1).replace("〈", "(").replace("〉", ")").trim();
-
-            boolean isValid = validLaws.stream().anyMatch(valid -> {
-                String cleanValid = valid.replaceAll("[^\\u4e00-\\u9fa5]", "");
-                String cleanMentioned = mentionedLaw.replaceAll("[^\\u4e00-\\u9fa5]", "");
-                return cleanValid.contains(cleanMentioned) || cleanMentioned.contains(cleanValid);
-            });
-
-            if (isValid) {
-                matcher.appendReplacement(sb, matcher.group(0));
-            } else {
-                log.warn("[物理清洗] 拦截幻觉法名：《{}》", mentionedLaw);
-                matcher.appendReplacement(sb, mentionedLaw);
-            }
-        }
-        matcher.appendTail(sb);
-        return sb.toString();
+        return postProcessor.process(sessionId, content).citations();
     }
 
     //endregion
@@ -678,13 +636,19 @@ public class CodeAgentLoopService {
         // 长链路中被第三方组件清空 MDC 时自愈（有 CTX 就能补回 traceId）
         MdcContext.ensure();
         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
+        long startTime = System.currentTimeMillis();
+        String route = "mcp";
+        String status = "OK";
+        String errorMessage = null;
 
         resetToolsForSession(sessionId);
-        agentTools.clearCitationCache(sessionId);
+        citationStore.clearSession(sessionId);
+        agentRunBudget.start(sessionId);
         StringBuilder fullText = new StringBuilder();
 
         try {
             ExecutionPrepResult prep = prepareExecution(sessionId, userMessage, cancelToken, callback);
+            route = prep.route != null ? prep.route : "mcp";
             // 准备阶段（意图处理器/记忆/检索）可能触发内部组件清理 MDC，进入执行前再对齐一次
             MdcContext.ensure();
 
@@ -704,11 +668,12 @@ public class CodeAgentLoopService {
                     // 子 Agent 直接向 callback 下发 token，外层 fullText 不会累积；
                     // 这里补记一次，保证 trace_end 的 responseLen 与真实响应一致
                     fullText.append(finalContent);
-                    // 写记忆（短期 + 长期），与同步路径保持一致
+                    // 写记忆（短期 + 长期），与同步路径保持一致；长期记忆存清洗后的文本
+                    String storedContent = postProcessor.process(sessionId, finalContent).content();
                     session.getChatMemory().add(UserMessage.from(userMessage));
-                    session.getChatMemory().add(AiMessage.from(finalContent));
+                    session.getChatMemory().add(AiMessage.from(storedContent));
                     longTermMemoryService.storeMemory(sessionId, "user", userMessage);
-                    longTermMemoryService.storeMemory(sessionId, "assistant", finalContent);
+                    longTermMemoryService.storeMemory(sessionId, "assistant", storedContent);
                     sessionManager.replaceSessionMemory(sessionId, session.getMessages());
                     callback.onDone(finalContent);
                 } catch (CancellationToken.CancelledException ce) {
@@ -776,7 +741,19 @@ public class CodeAgentLoopService {
                         }
                     })
                     .onToolExecuted(toolExecution -> {
+                        String result = toolExecution.result();
+                        boolean hitlBlocked = result != null && (result.startsWith("[HITL_DENIED")
+                                || result.startsWith("[HITL_TIMEOUT")
+                                || result.startsWith("[HITL_UNAVAILABLE"));
+                        if (hitlBlocked) {
+                            // 工具被人工确认拦截，不向用户展示为“已执行”
+                            callback.onEvent("event", "工具未执行（人工确认未通过）: "
+                                    + toolExecution.request().name());
+                            return;
+                        }
                         callback.onEvent("event", "已执行工具: " + toolExecution.request().name());
+                        // 结构化工具轨迹：前端据此渲染“已调用工具”列表（含 MCP 工具）
+                        callback.onToolCalls(java.util.List.of(toolExecution.request()));
                     })
                     .onCompleteResponse(response -> {
                         latch.countDown();
@@ -807,25 +784,44 @@ public class CodeAgentLoopService {
                     "firstTokenMs", firstTokenAt[0] > 0 ? firstTokenAt[0] - modelStart : -1,
                     "path", "stream");
 
-            // 持久化长期记忆
+            String finalText = fullText.toString();
+            if (agentRunBudget.isExhausted(sessionId)) {
+                finalText = finalText + "\n\n> 注：本轮已达到执行预算，以上结论基于已获取的信息；未完成部分请缩小范围后重试。";
+                callback.onEvent("budget_exhausted", "本轮已达到执行预算，已基于现有信息收尾");
+            }
+
+            // 持久化长期记忆（存清洗后的文本，避免幻觉法名进入记忆库）
+            String storedContent = postProcessor.process(sessionId, finalText).content();
             longTermMemoryService.storeMemory(sessionId, "user", userMessage);
-            longTermMemoryService.storeMemory(sessionId, "assistant", fullText.toString());
+            longTermMemoryService.storeMemory(sessionId, "assistant", storedContent);
             sessionManager.replaceSessionMemory(sessionId, session.getMessages());
 
             // 在 trace 上下文内回调完成：引用提取等下游日志/埋点仍能归属到同一条 trace
-            callback.onDone(fullText.toString());
+            callback.onDone(finalText);
 
         } catch (CancellationToken.CancelledException ce) {
+            status = "CANCELLED";
+            errorMessage = ce.getMessage();
             log.info("流式会话 {} 执行被取消", sessionId);
             ReviewTrace.event("cancelled", "session", sessionId, "path", "stream");
             callback.onError(ce);
             return;
         } catch (Exception e) {
+            status = "ERROR";
+            errorMessage = e.getMessage();
             log.error("流式执行异常", e);
             ReviewTrace.error("doStreamExecute", e, "session", sessionId);
             callback.onError(e);
             return;
         } finally {
+            AgentRunBudget.Result budget = agentRunBudget.finish(sessionId);
+            if (budget.exhausted()) {
+                log.warn("会话 {} 流式本轮预算耗尽: {}", sessionId, budget.reason());
+                if (!"ERROR".equals(status) && !"CANCELLED".equals(status)) {
+                    status = "BUDGET";
+                }
+            }
+            recordRun(sessionId, userMessage, route, status, budget, startTime, errorMessage);
             if (traceBegun) {
                 ReviewTrace.end("session", sessionId, "path", "stream",
                         "responseLen", fullText.length());
@@ -1070,6 +1066,7 @@ public class CodeAgentLoopService {
         String subAgentResult; // 非空表示命中子Agent直接返回（同步结果，逐字回放）
         ISubAgent streamSubAgent; // 非空表示命中子Agent且走真流式执行
         String streamTask;        // 真流式执行的子任务文本
+        String route = "mcp";     // mcp / subagent:xxx / intent:xxx，用于运行记录
     }
 
     /**
@@ -1112,12 +1109,12 @@ public class CodeAgentLoopService {
         checkCancelled(cancelToken);
 
         // 4. 复杂任务计划
-        if (planSubAgent != null && isComplex(userMessage)) {
+        if (planner != null && isComplex(userMessage)) {
             checkCancelled(cancelToken);
             if (streamCallback != null) streamCallback.onEvent("plan", "开始生成执行计划");
             long planStart = System.currentTimeMillis();
             try {
-                AiMessage plan = planSubAgent.plan(userMessage, cancelToken);
+                AiMessage plan = planner.plan(userMessage, cancelToken);
                 String planText = plan != null ? plan.text() : null;
                 if (planText != null && !planText.isBlank()) {
                     pendingPlanContext.put(sessionId, planText);
@@ -1161,6 +1158,7 @@ public class CodeAgentLoopService {
                         if (streamAgent != null) {
                             result.streamSubAgent = streamAgent;
                             result.streamTask = finalUserMessage;
+                            result.route = "subagent:" + streamAgent.getName();
                             return result;
                         }
                     }
@@ -1175,6 +1173,7 @@ public class CodeAgentLoopService {
                         longTermMemoryService.storeMemory(sessionId, "assistant", content);
                         sessionManager.replaceSessionMemory(sessionId, session.getMessages());
                         result.subAgentResult = content;
+                        result.route = "intent:" + handler.getName();
                         return result;
                     }
                     log.info("意图命中但未处理，交给下一个 Handler: handler={}", handler.getName());
@@ -1199,6 +1198,7 @@ public class CodeAgentLoopService {
                         log.info("子 Agent 自动路由命中（流式）: {}（{}）", decision.agentName(), decision.reason());
                         result.streamSubAgent = streamAgent;
                         result.streamTask = routedTask;
+                        result.route = "subagent:" + decision.agentName();
                         return result;
                     }
                 }
@@ -1214,6 +1214,7 @@ public class CodeAgentLoopService {
                     longTermMemoryService.storeMemory(sessionId, "assistant", content);
                     sessionManager.replaceSessionMemory(sessionId, session.getMessages());
                     result.subAgentResult = content;
+                    result.route = "subagent:" + decision.agentName();
                     return result;
                 }
                 log.info("子 Agent 自动路由执行失败，回落到 MCP 主链路: {}", decision.agentName());
@@ -1249,6 +1250,9 @@ public class CodeAgentLoopService {
         for (ToolCallTrace.Record r : records) {
             if (r.isSuccess()) {
                 workingMemoryService.markStepCompletedByAction(
+                        sessionId, r.getToolName(), r.getResultSummary());
+            } else {
+                workingMemoryService.markStepFailedByAction(
                         sessionId, r.getToolName(), r.getResultSummary());
             }
         }

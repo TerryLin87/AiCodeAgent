@@ -20,6 +20,9 @@ public class FirmToolPlugin implements IToolPlugin {
     @Autowired
     private FirmKnowledgeTools firmKnowledgeTools;
 
+    @Autowired
+    private SubAgentTools subAgentTools;
+
     @Override
     public String getDomainName() {
         return "law";
@@ -27,6 +30,6 @@ public class FirmToolPlugin implements IToolPlugin {
 
     @Override
     public List<Object> getToolBeans() {
-        return List.of(firmKnowledgeTools);
+        return List.of(firmKnowledgeTools, subAgentTools);
     }
 }

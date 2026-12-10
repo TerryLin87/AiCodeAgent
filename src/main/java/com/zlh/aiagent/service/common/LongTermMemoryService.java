@@ -1,12 +1,15 @@
 package com.zlh.aiagent.service.common;
 
 import com.zlh.aiagent.data.common.MemoryDocument;
+import com.zlh.aiagent.utils.UserContext;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
+import dev.langchain4j.store.embedding.filter.Filter;
+import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
 import lombok.extern.slf4j.Slf4j;
@@ -93,8 +96,10 @@ public class LongTermMemoryService {
     /**
      * 检索隔离范围：
      * <ul>
-     *   <li>{@code session}（默认）：只召回当前会话写入的记忆，避免多用户互相召回；</li>
-     *   <li>{@code global}：跨会话全局召回，仅适合单用户部署。</li>
+     *   <li>{@code session}（默认）：只召回当前会话写入的记忆；</li>
+     *   <li>{@code user}：同一用户跨会话召回（律所个人助手推荐）；</li>
+     *   <li>{@code tenant}：同一租户内跨会话召回；</li>
+     *   <li>{@code global}：全局召回，仅适合单用户部署。</li>
      * </ul>
      */
     @Value("${agent.memory.isolation:session}")
@@ -156,10 +161,15 @@ public class LongTermMemoryService {
 
                 // 2) 真正写入
                 Metadata metadata = new Metadata();
-                metadata.put("sessionId", sessionId);
+                metadata.put("sessionId", sessionId == null ? "" : sessionId);
                 metadata.put("role", role);
                 metadata.put("timestamp", LocalDateTime.now().toString());
                 metadata.put("type", "conversation");
+                // 用户/租户维度：供 user/tenant 隔离检索与按用户删除
+                Long userId = UserContext.getUserId();
+                String tenantId = UserContext.getTenantId();
+                metadata.put("userId", userId == null ? "" : String.valueOf(userId));
+                metadata.put("tenantId", tenantId == null ? "" : tenantId);
 
                 TextSegment segment = TextSegment.from(content, metadata);
                 String id = embeddingStore.add(emb, segment);
@@ -204,11 +214,40 @@ public class LongTermMemoryService {
      * </ol>
      */
     public List<MemoryDocument> retrieveRelevantMemories(String sessionId, String query, int maxResults) {
-        boolean global = "global".equalsIgnoreCase(isolation);
-        int candidateSize = global
-                ? maxResults
-                : Math.min(Math.max(maxResults * SESSION_FILTER_RECALL_FACTOR, maxResults), MAX_SESSION_FILTER_CANDIDATES);
-        List<MemoryDocument> docs = doRetrieve(query, candidateSize, global ? null : sessionId);
+        String mode = isolation == null ? "session" : isolation.toLowerCase();
+        Long uid = UserContext.getUserId();
+        String tenantId = UserContext.getTenantId();
+
+        String requiredSessionId = null;
+        String requiredUserId = null;
+        String requiredTenantId = null;
+        switch (mode) {
+            case "user" -> {
+                if (uid == null) {
+                    // 取不到用户身份时宁可不召回，避免跨用户泄露
+                    return List.of();
+                }
+                requiredUserId = String.valueOf(uid);
+                requiredTenantId = tenantId;
+            }
+            case "tenant" -> {
+                if (tenantId == null || tenantId.isBlank()) {
+                    return List.of();
+                }
+                requiredTenantId = tenantId;
+            }
+            case "global" -> {
+                // 不限
+            }
+            default -> requiredSessionId = sessionId;
+        }
+
+        boolean hasFilter = requiredSessionId != null || requiredUserId != null || requiredTenantId != null;
+        int candidateSize = hasFilter
+                ? Math.min(Math.max(maxResults * SESSION_FILTER_RECALL_FACTOR, maxResults), MAX_SESSION_FILTER_CANDIDATES)
+                : maxResults;
+        List<MemoryDocument> docs = doRetrieve(query, candidateSize,
+                requiredSessionId, requiredUserId, requiredTenantId);
         return docs.size() <= maxResults ? docs : List.copyOf(docs.subList(0, maxResults));
     }
 
@@ -220,15 +259,19 @@ public class LongTermMemoryService {
      */
     @Deprecated
     public List<MemoryDocument> retrieveRelevantMemories(String query, int maxResults) {
-        return doRetrieve(query, maxResults, null);
+        return doRetrieve(query, maxResults, null, null, null);
     }
 
     /**
-     * 实际检索流程（冷却、限流、容错、可选的 sessionId 过滤）。
+     * 实际检索流程（冷却、限流、容错、可选的归属过滤）。
      *
-     * @param requiredSessionId 非空时只保留该会话写入的记忆；null 表示不过滤
+     * @param requiredSessionId 非空时只保留该会话写入的记忆
+     * @param requiredUserId    非空时只保留该用户写入的记忆
+     * @param requiredTenantId  非空时只保留该租户写入的记忆
      */
-    private List<MemoryDocument> doRetrieve(String query, int maxResults, String requiredSessionId) {
+    private List<MemoryDocument> doRetrieve(String query, int maxResults,
+                                            String requiredSessionId, String requiredUserId,
+                                            String requiredTenantId) {
         if (!memoryEnabled) {
             log.debug("长期记忆已关闭，跳过检索");
             return List.of();
@@ -272,9 +315,9 @@ public class LongTermMemoryService {
 
             return searchResult.matches().stream()
                     .filter(Objects::nonNull)
+                    .filter(m -> inScope(m, requiredSessionId, requiredUserId, requiredTenantId))
                     .map(this::toMemoryDocument)
                     .filter(Objects::nonNull)
-                    .filter(doc -> requiredSessionId == null || requiredSessionId.equals(doc.getSessionId()))
                     .collect(Collectors.toList());
         } catch (Exception e) {
             failCooldownUntil.set(System.currentTimeMillis() + failCooldownMs);
@@ -283,6 +326,28 @@ public class LongTermMemoryService {
         } finally {
             embeddingSemaphore.release();
         }
+    }
+
+    private boolean inScope(EmbeddingMatch<TextSegment> match,
+                            String requiredSessionId, String requiredUserId, String requiredTenantId) {
+        TextSegment segment = match.embedded();
+        if (segment == null || segment.metadata() == null) {
+            return false;
+        }
+        Metadata meta = segment.metadata();
+        if (requiredSessionId != null
+                && !requiredSessionId.equals(meta.getString("sessionId"))) {
+            return false;
+        }
+        if (requiredUserId != null
+                && !requiredUserId.equals(meta.getString("userId"))) {
+            return false;
+        }
+        if (requiredTenantId != null
+                && !requiredTenantId.equals(meta.getString("tenantId"))) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -328,10 +393,37 @@ public class LongTermMemoryService {
     //region 【D】清空会话记忆
 
     /**
-     * 清空指定会话的记忆（可通过 metadata filter 实现，这里留作扩展点）。
+     * 清空指定会话的长期记忆（Milvus metadata filter 删除）。
      */
-    public void clearSessionMemories(String sessionId) {
-        log.warn("清空会话 {} 的长期记忆功能待实现（需 Milvus metadata filter 支持）", sessionId);
+    public boolean clearSessionMemories(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) return false;
+        return removeByFilter(MetadataFilterBuilder.metadataKey("sessionId").isEqualTo(sessionId),
+                "session=" + sessionId);
+    }
+
+    /**
+     * 清空当前用户的长期记忆（按 userId + tenantId 过滤）。
+     */
+    public boolean clearUserMemories() {
+        Long uid = UserContext.getUserId();
+        if (uid == null) return false;
+        Filter filter = MetadataFilterBuilder.metadataKey("userId").isEqualTo(String.valueOf(uid));
+        String tenantId = UserContext.getTenantId();
+        if (tenantId != null && !tenantId.isBlank()) {
+            filter = filter.and(MetadataFilterBuilder.metadataKey("tenantId").isEqualTo(tenantId));
+        }
+        return removeByFilter(filter, "user=" + uid);
+    }
+
+    private boolean removeByFilter(Filter filter, String scope) {
+        try {
+            embeddingStore.removeAll(filter);
+            log.info("已清空长期记忆: {}", scope);
+            return true;
+        } catch (Exception e) {
+            log.error("清空长期记忆失败: {}", scope, e);
+            return false;
+        }
     }
 
     //endregion

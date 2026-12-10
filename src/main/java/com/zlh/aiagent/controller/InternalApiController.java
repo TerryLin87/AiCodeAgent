@@ -4,7 +4,7 @@ import com.zlh.aiagent.data.entity.law.PlaybookRule;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.service.law.LawRetrievalService;
-import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.service.common.CitationStore;
 import com.zlh.aiagent.utils.LogSanitizer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +24,7 @@ public class InternalApiController {
     private LawRetrievalService lawRetrievalService;
 
     @Autowired
-    private AgentTools agentTools;
+    private CitationStore citationStore;
 
     @Autowired
     private PlaybookRuleRepository playbookRuleRepository;
@@ -53,7 +53,7 @@ public class InternalApiController {
         for (RetrievedClause c : clauses) {
             // ★ 关键：写入引用缓存。本接口跑在 Tomcat 线程，没有会话 ThreadLocal，
             // 只能写全区桶（sessionId=null）；主流程读取时会本会话桶 miss 后回退全局桶。
-            agentTools.cacheCitation(null, c.getSourceId(), c);
+            citationStore.register(null, c.getSourceId(), c);
             refIds.add(c.getSourceId());
 
             Map<String, Object> map = new HashMap<>();

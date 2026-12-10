@@ -75,6 +75,18 @@ public class DomainConfig {
      */
     private List<String> mcpRoutingKeywords;
 
+    /** 路由 Prompt 的领域选择规则（逐条写入 Prompt）；为空时使用通用规则。 */
+    private List<String> routingRules;
+
+    /** 路由 Prompt 中不展示的子 Agent（如某些领域不参与一句话路由的 plan）。 */
+    private List<String> routingExcludedAgents;
+
+    /** 无关键词命中时是否默认走 MCP 主链路；false 则回落到 defaultAgent。 */
+    private boolean routeToMcpByDefault = false;
+
+    /** 是否用“任务长度 > 60”直接判为复杂任务；法务等短问题领域可关闭。 */
+    private boolean planByLength = true;
+
 
 
     // ================================================================

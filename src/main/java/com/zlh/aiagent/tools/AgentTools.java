@@ -1,9 +1,7 @@
 package com.zlh.aiagent.tools;
 
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
-import com.zlh.aiagent.utils.ReviewTrace;
 import com.zlh.aiagent.instances.IKnowledgeGraphService;
 import com.zlh.aiagent.service.code.CallRelationService;
 import com.zlh.aiagent.service.code.CodeRetrievalService;
@@ -15,16 +13,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * 代码领域本地工具集：代码检索、结构/字段查询、调用关系与依赖分析、子 Agent 委托。
+ *
+ * <p>这些工具由 {@code CodeToolPlugin} 挂到主 Agent；工具调用次数由
+ * {@link ToolCallGuard} 控制，返回内容统一走 {@link ToolCallTrace} 留痕。
+ * 律所领域使用的是 {@link FirmKnowledgeTools} + {@link SubAgentTools}。</p>
+ */
 @Slf4j
 @Component
 public class AgentTools {
+
+    //region 【A】依赖与共享缓存
 
     @Autowired
     private CodeRetrievalService retrievalService;
@@ -48,23 +52,9 @@ public class AgentTools {
     @Autowired
     private IKnowledgeGraphService knowledgeGraphService;
 
-    /**
-     * 引用缓存：key = [sessionId] + "|" + sourceId，供 CodeAgentLoopService 提取 Citation。
-     *
-     * <p>【为什么用 key 前缀分桶】检索可能发生在与主流程不同的线程上——例如模型经 MCP
-     * 调 {@code /internal/api/search-laws}，跑在 Tomcat 线程，该线程的 ThreadLocal 里
-     * 没有 sessionId，只能写入全局桶（前缀为空的桶）。主流程自己的检索写入会话桶，
-     * 这样某个会话结束时的清理只清掉自己的桶，不再影响并发中的其他会话。</p>
-     *
-     * <p>读取时先查会话桶、未命中再查全局桶；sourceId 本身是“法名 + 条号 + 来源”的
-     * 内容哈希（见 RetrievedClause#getSourceId），天然可内容寻址，两桶共存一致。</p>
-     */
-    private final ConcurrentMap<String, RetrievalResult> citationCache =
-            Caffeine.newBuilder()
-                    .maximumSize(2_000)
-                    .expireAfterWrite(Duration.ofMinutes(30))
-                    .<String, RetrievalResult>build()
-                    .asMap();
+    /** 通用引用缓存：不再由本类持有，代码/法务/知识库共用同一实现。 */
+    @Autowired
+    private com.zlh.aiagent.service.common.CitationStore citationStore;
 
 
     /** 工具调用上限的统一提示语 */
@@ -83,6 +73,10 @@ public class AgentTools {
         }
         return null;   // null 表示允许继续
     }
+
+    //endregion
+
+    //region 【B】代码检索与结构查询
 
     /**
      * 工具1: 搜索代码
@@ -182,8 +176,12 @@ public class AgentTools {
         });
     }
 
+    //endregion
+
+    //region 【C】调用关系、依赖与继承分析
+
     /**
-     * 工具5: 查询调用者
+     * 查询谁调用了指定方法（调用方反查）。
      */
     @Tool("查询谁调用了指定的方法。当需要了解方法被哪些地方使用时使用。")
     public String getCallers(
@@ -196,29 +194,6 @@ public class AgentTools {
         return traced("getCallers", args, () -> {
             log.info("Tool: getCallers, className={}, methodName={}", className, methodName);
             return callRelationService.generateImpactReport(null, className, methodName, 3);
-        });
-    }
-
-    /**
-     * 工具6: 委托子 Agent
-     */
-    @Tool("委托任务给子 Agent。当任务复杂、需要专门能力时使用。" +
-            "可用子 Agent：explore（代码探索）、verify（质量验证）、plan（任务规划）")
-    public String delegateToSubAgent(
-            @P("子 Agent 名称：explore / verify / plan") String agentName,
-            @P("任务描述，越具体越好") String task) {
-        String limit = checkToolCall("delegateToSubAgent");
-        if (limit != null) return limit;
-
-        String args = "{\"agentName\":\"" + agentName + "\",\"task\":\"" + task + "\"}";
-        return traced("delegateToSubAgent", args, () -> {
-            log.info("Tool: delegateToSubAgent, agentName={}, task={}", agentName, task);
-            if (!subAgentScheduler.hasAgent(agentName)) {
-                return "子 Agent 不存在: " + agentName;
-            }
-            Map<String, Object> context = new HashMap<>();
-            SubAgentResult result = subAgentScheduler.delegate(agentName, task, context);
-            return result.isSuccess() ? result.getContent() : "执行失败: " + result.getErrorMessage();
         });
     }
 
@@ -343,85 +318,48 @@ public class AgentTools {
         });
     }
 
-    /**
-     * 清空引用缓存（已废弃全局清空：会误伤并发中的其他会话）。
-     *
-     * @deprecated 改用 {@link #clearCitationCache(String)} 只清当前会话的桶。
-     */
-    @Deprecated
-    public void clearCitationCache() {
-        citationCache.clear();
-    }
+    //endregion
 
-    /** sessionId 可为 null（全局桶，供 MCP 跨线程登记与详情页反查）。 */
-    private static String citationKey(String sessionId, String sourceId) {
-        return (sessionId == null ? "" : sessionId) + "|" + sourceId;
-    }
-
-    /** 写入引用缓存。sessionId 为 null 时写全局桶（无会话上下文的场景，如 MCP 回调）。 */
-    public void cacheCitation(String sessionId, String sourceId, RetrievalResult r) {
-        if (sourceId == null || sourceId.isBlank() || r == null) return;
-        citationCache.putIfAbsent(citationKey(sessionId, sourceId), r);
-    }
-
-    /** 按 sourceId 反查引用：先会话桶，后全局桶；sessionId 为 null 时只查全局桶。 */
-    public RetrievalResult findCitation(String sessionId, String sourceId) {
-        if (sourceId == null || sourceId.isBlank()) return null;
-        if (sessionId != null) {
-            RetrievalResult hit = citationCache.get(citationKey(sessionId, sourceId));
-            if (hit != null) return hit;
-        }
-        return citationCache.get(citationKey(null, sourceId));
-    }
+    //region 【D】子 Agent 委托
 
     /**
-     * 合并视图：本会话桶 + 全局桶（全局桶覆盖 MCP 等跨线程登记的引用）。
-     * 用于提取 Citation 与法名白名单清洗。
+     * 把任务显式委托给一个子 Agent（串行）。并行委托见 {@link SubAgentTools#delegateMultipleSubAgents}。
      */
-    public Map<String, RetrievalResult> citationsOf(String sessionId) {
-        Map<String, RetrievalResult> merged = new HashMap<>();
-        String globalPrefix = citationKey(null, "");
-        String sessionPrefix = sessionId == null ? null : citationKey(sessionId, "");
-        for (Map.Entry<String, RetrievalResult> e : citationCache.entrySet()) {
-            String k = e.getKey();
-            if (k.startsWith(globalPrefix)) {
-                merged.putIfAbsent(k.substring(globalPrefix.length()), e.getValue());
-            } else if (sessionPrefix != null && k.startsWith(sessionPrefix)) {
-                merged.put(k.substring(sessionPrefix.length()), e.getValue());
+    @Tool("委托任务给子 Agent。当任务复杂、需要专门能力时使用。" +
+            "可用子 Agent：explore（代码探索）、verify（质量验证）、plan（任务规划）")
+    public String delegateToSubAgent(
+            @P("子 Agent 名称：explore / verify / plan") String agentName,
+            @P("任务描述，越具体越好") String task) {
+        String limit = checkToolCall("delegateToSubAgent");
+        if (limit != null) return limit;
+
+        String args = "{\"agentName\":\"" + agentName + "\",\"task\":\"" + task + "\"}";
+        return traced("delegateToSubAgent", args, () -> {
+            log.info("Tool: delegateToSubAgent, agentName={}, task={}", agentName, task);
+            if (!subAgentScheduler.hasAgent(agentName)) {
+                return "子 Agent 不存在: " + agentName;
             }
-        }
-        return merged;
+            Map<String, Object> context = new HashMap<>();
+            SubAgentResult result = subAgentScheduler.delegate(agentName, task, context);
+            return result.isSuccess() ? result.getContent() : "执行失败: " + result.getErrorMessage();
+        });
     }
 
-    /** 仅清空本会话的引用缓存（每轮开始前调用）；全局桶交给 TTL 自然过期。 */
-    public void clearCitationCache(String sessionId) {
-        if (sessionId == null) return;
-        String prefix = citationKey(sessionId, "");
-        citationCache.keySet().removeIf(k -> k.startsWith(prefix));
-    }
+    //endregion
+
+    //region 【E】引用标记
 
     /**
-     * 从检索结果列表收集引用 ID，同时填充缓存，返回 {@code [ref:id1,id2]} 标记。
-     *
-     * @param results 检索结果列表，可为空
-     * @return 形如 "\n[ref:abc,def]" 的标记；无结果时返回空串
+     * 从检索结果列表收集引用 ID，登记到通用 CitationStore，返回 [ref:id1,id2] 标记。
      */
     private String buildRefTag(List<? extends RetrievalResult> results) {
         if (results == null || results.isEmpty()) return "";
-
-        String sessionId = ToolCallGuard.getCurrentSession();
-        Set<String> ids = new LinkedHashSet<>();
-        for (RetrievalResult r : results) {
-            String id = r.getSourceId();
-            if (id != null && !id.isBlank()) {
-                // 会话桶供本会话精确提取与白名单清洗；全局桶供法条详情页按 sourceId 反查
-                citationCache.putIfAbsent(citationKey(sessionId, id), r);
-                citationCache.putIfAbsent(citationKey(null, id), r);
-                ids.add(id);
-            }
-        }
-        return ids.isEmpty() ? "" : "\n[ref:" + String.join(",", ids) + "]";
+        return citationStore.registerAll(ToolCallGuard.getCurrentSession(), results);
     }
+
+    //endregion
+
+    //region 【F】调用配额与追踪辅助
 
     /**
      * 统一包装：执行 action，记录 trace，返回结果。
@@ -434,32 +372,8 @@ public class AgentTools {
      * @return action 的返回值
      */
     private String traced(String toolName, String arguments, java.util.function.Supplier<String> action) {
-        String sessionId = ToolCallGuard.getCurrentSession();
-        long start = System.currentTimeMillis();
-        boolean success = true;
-        String result = null;
-        try {
-            result = action.get();
-        } catch (Exception e) {
-            success = false;
-            result = "[工具异常] " + e.getMessage();
-            throw e;
-        } finally {
-            long cost = System.currentTimeMillis() - start;
-            if (sessionId != null) {
-                String summary = result == null ? ""
-                        : (result.length() > 200 ? result.substring(0, 200) + "..." : result);
-                toolCallTrace.record(sessionId, ToolCallTrace.Record.builder()
-                        .toolName(toolName)
-                        .arguments(arguments)
-                        .resultSummary(summary)
-                        .success(success)
-                        .costMs(cost)
-                        .timestamp(java.time.LocalDateTime.now())
-                        .build());
-            }
-        }
-        return result;
+        // 轨迹统一由 ToolCallAspect 记录，避免本地工具重复计数
+        return action.get();
     }
 
     /** 清空本会话的工具轨迹（每轮开始前调用） */
@@ -467,25 +381,6 @@ public class AgentTools {
         toolCallTrace.clear(sessionId);
     }
 
-    /**
-     * 供其他领域工具（如 LawTools）登记引用：
-     * 把检索结果写入本会话引用缓存，并返回 {@code [ref:id1,id2]} 标记，
-     * 调用方应追加到工具返回文本末尾。
-     */
-    public String registerCitations(List<? extends RetrievalResult> results) {
-        String tag = buildRefTag(results);
-        // 【全链路追溯】引用登记环节：入参条数、实际登记进缓存的 id 数、缓存总量
-        int registered = 0;
-        if (results != null) {
-            for (RetrievalResult r : results) {
-                if (r != null && r.getSourceId() != null && !r.getSourceId().isBlank()) {
-                    registered++;
-                }
-            }
-        }
-        ReviewTrace.stage("引用·登记", "inCount", results == null ? 0 : results.size(),
-                "registered", registered, "cacheSize", citationCache.size());
-        return tag;
-    }
+    //endregion
 
 }

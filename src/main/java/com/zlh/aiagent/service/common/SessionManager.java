@@ -1,6 +1,7 @@
 package com.zlh.aiagent.service.common;
 
 import com.zlh.aiagent.data.common.AgentSession;
+import com.zlh.aiagent.data.common.execeptions.SessionAccessDeniedException;
 import com.zlh.aiagent.instances.ISessionStore;
 import dev.langchain4j.data.message.ChatMessage;
 import lombok.Getter;
@@ -78,6 +79,16 @@ public class SessionManager {
     }
 
     public AgentSession getOrCreateSession(String sessionId, String userId) {
+        return getOrCreateSession(sessionId, userId, null);
+    }
+
+    /**
+     * 获取或创建会话，并校验归属。
+     *
+     * <p>已有会话的 userId/tenantId 必须与当前调用者一致；历史会话（旧版本创建，
+     * 归属为空）由第一个访问者认领，避免升级后全部失效。</p>
+     */
+    public AgentSession getOrCreateSession(String sessionId, String userId, String tenantId) {
         if (sessionId == null || sessionId.isBlank()) {
             throw new IllegalArgumentException("sessionId 不能为空");
         }
@@ -86,7 +97,9 @@ public class SessionManager {
         try {
             AgentSession session = sessionStore.get(sessionId);
             if (session == null) {
-                session = createSession(sessionId, userId);
+                session = createSession(sessionId, userId, tenantId);
+            } else {
+                bindOwner(session, userId, tenantId);
             }
             session.setLastAccessAt(LocalDateTime.now());
             if (session.getStatus() == AgentSession.SessionStatus.EXPIRED) {
@@ -99,11 +112,45 @@ public class SessionManager {
         }
     }
 
+    /** 只校验归属，不创建会话；会话不存在时视为通过。 */
+    public void assertOwnership(String sessionId, String userId, String tenantId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("sessionId 不能为空");
+        }
+        ReentrantLock lock = lockOf(sessionId);
+        lock.lock();
+        try {
+            AgentSession session = sessionStore.get(sessionId);
+            if (session != null) {
+                bindOwner(session, userId, tenantId);
+                sessionStore.put(session);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void bindOwner(AgentSession session, String userId, String tenantId) {
+        if (session.getUserId() == null && userId != null) {
+            session.setUserId(userId);
+        } else if (session.getUserId() != null && userId != null
+                && !session.getUserId().equals(userId)) {
+            throw new SessionAccessDeniedException("会话不属于当前用户");
+        }
+        if (session.getTenantId() == null && tenantId != null) {
+            session.setTenantId(tenantId);
+        } else if (session.getTenantId() != null && tenantId != null
+                && !session.getTenantId().equals(tenantId)) {
+            throw new SessionAccessDeniedException("会话不属于当前租户");
+        }
+    }
+
     /** 新建会话对象（仅构造，不落库）。 */
-    private AgentSession createSession(String sessionId, String userId) {
+    private AgentSession createSession(String sessionId, String userId, String tenantId) {
         AgentSession session = AgentSession.createNew(sessionId);
         session.setUserId(userId);
-        log.info("创建会话: sessionId={}, userId={}", sessionId, userId);
+        session.setTenantId(tenantId);
+        log.info("创建会话: sessionId={}, userId={}, tenantId={}", sessionId, userId, tenantId);
         return session;
     }
 
@@ -114,7 +161,7 @@ public class SessionManager {
 
     public AgentSession createNewSession(String userId) {
         String sessionId = generateSessionId();
-        AgentSession session = createSession(sessionId, userId);
+        AgentSession session = createSession(sessionId, userId, null);
         sessionStore.put(session);
         return session;
     }

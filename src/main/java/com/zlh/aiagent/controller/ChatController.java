@@ -5,13 +5,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.common.AgentSession;
 import com.zlh.aiagent.data.common.Citation;
 import com.zlh.aiagent.data.common.RetrievalResult;
+import com.zlh.aiagent.data.common.execeptions.SessionAccessDeniedException;
 import com.zlh.aiagent.data.common.http.AgentResponse;
 import com.zlh.aiagent.data.common.http.ChatMessageRequest;
 import com.zlh.aiagent.instances.IAgentStreamCallback;
+import com.zlh.aiagent.service.common.CitationStore;
 import com.zlh.aiagent.service.common.CodeAgentLoopService;
+import com.zlh.aiagent.service.common.HitlConfirmationService;
 import com.zlh.aiagent.service.common.IdempotencyService;
+import com.zlh.aiagent.service.common.LongTermMemoryService;
 import com.zlh.aiagent.service.common.SessionManager;
-import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.service.common.response.ResponsePostProcessor;
 import com.zlh.aiagent.utils.CancellationToken;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.UserContext;
@@ -36,17 +40,33 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.RejectedExecutionException;
 
+/**
+ * 对话入口控制器。
+ *
+ * <p>职责边界：
+ * <ul>
+ *   <li>同步对话：一次返回完整答案，适合脚本/测试；</li>
+ *   <li>SSE 流式对话：逐 token 下发，前端工作台主路径；</li>
+ *   <li>请求取消、工具人工确认（HITL）、长期记忆清理、健康检查。</li>
+ * </ul>
+ *
+ * <p>会话归属、幂等、限流在入口统一处理；具体 Agent 执行委托给
+ * {@link CodeAgentLoopService}，本类只负责 HTTP/SSE 协议与结果后处理。</p>
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {
 
-    @Autowired
-    private AgentTools agentTools;
+    //region 【A】依赖与构造
 
     private final CodeAgentLoopService agentLoopService;
     private final SessionManager sessionManager;
     private final IdempotencyService idempotencyService;
+    private final ResponsePostProcessor postProcessor;
+    private final CitationStore citationStore;
+    private final LongTermMemoryService longTermMemoryService;
+    private final HitlConfirmationService hitlConfirmationService;
     private final RateLimiter rateLimiter;
     /** SSE 专用受管线程池，避免每次请求裸 new Thread */
     private final ThreadPoolTaskExecutor sseExecutor;
@@ -56,14 +76,26 @@ public class ChatController {
     public ChatController(CodeAgentLoopService agentLoopService,
                           SessionManager sessionManager,
                           IdempotencyService idempotencyService,
+                          ResponsePostProcessor postProcessor,
+                          CitationStore citationStore,
+                          LongTermMemoryService longTermMemoryService,
+                          HitlConfirmationService hitlConfirmationService,
                           RateLimiterRegistry rateLimiterRegistry,
                           @Qualifier("sseExecutor") ThreadPoolTaskExecutor sseExecutor) {
         this.agentLoopService = agentLoopService;
         this.sessionManager = sessionManager;
         this.idempotencyService = idempotencyService;
+        this.postProcessor = postProcessor;
+        this.citationStore = citationStore;
+        this.longTermMemoryService = longTermMemoryService;
+        this.hitlConfirmationService = hitlConfirmationService;
         this.rateLimiter = rateLimiterRegistry.rateLimiter("chat");
         this.sseExecutor = sseExecutor;
     }
+
+    //endregion
+
+    //region 【B】同步对话
 
     /**
      * 统一对话入口。
@@ -107,17 +139,28 @@ public class ChatController {
                     sessionId = "session-" + UUID.randomUUID().toString().substring(0, 8);
                 }
 
+                // 会话归属校验：已有会话只能由原用户/租户续接
+                sessionManager.getOrCreateSession(sessionId, currentUserId(), UserContext.getTenantId());
+
                 log.info("[chat] 收到对话请求: session={}, message={}", sessionId, abbreviate(LogSanitizer.mask(request.getMessage()), 200));
 
                 // 执行 Agent 逻辑
                 String aiResponse = agentLoopService.execute(sessionId, request.getMessage());
+
+                // 统一后处理：剥离引用标记、提取引用、清洗幻觉法名（与流式路径一致）
+                ResponsePostProcessor.Processed processed =
+                        postProcessor.process(sessionId, aiResponse);
 
                 // 获取最新会话状态
                 AgentSession session = sessionManager.getSession(sessionId);
                 Map<String, Object> result = new HashMap<>();
                 result.put("success", true);
                 result.put("sessionId", sessionId); // 返回 sessionId，前端下次请求时带上
-                result.put("response", aiResponse);
+                result.put("response", processed.content());
+                result.put("citations", processed.citations());
+                if (processed.corrected()) {
+                    result.put("corrected", true);
+                }
                 result.put("costMs", System.currentTimeMillis() - start);
                 if (session != null) {
                     result.put("messageCount", session.getMessages().size());
@@ -136,6 +179,10 @@ public class ChatController {
             }
             return ResponseEntity.ok(response);
 
+        } catch (SessionAccessDeniedException e) {
+            idempotencyService.release(idemKey);
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("success", false, "error", e.getMessage()));
         } catch (RequestNotPermitted e) {
             // 限流未真正执行，释放幂等占用，允许重试
             idempotencyService.release(idemKey);
@@ -162,8 +209,11 @@ public class ChatController {
                 ? req.getSessionId()
                 : UUID.randomUUID().toString();
         log.info("[chat] 收到带引用对话请求: session={}, message={}", sessionId, abbreviate(LogSanitizer.mask(req.getMessage()), 200));
+        sessionManager.getOrCreateSession(sessionId, currentUserId(), UserContext.getTenantId());
         try {
             return agentLoopService.executeWithCitations(sessionId, req.getMessage());
+        } catch (SessionAccessDeniedException se) {
+            throw se;
         } catch (CancellationToken.CancelledException ce) {
             return AgentResponse.builder()
                     .content("请求已被取消")
@@ -182,6 +232,16 @@ public class ChatController {
         }
     }
 
+    //endregion
+
+    //region 【C】SSE 流式对话
+
+    /**
+     * 流式对话主入口。
+     *
+     * <p>事件协议：meta（会话信息）→ token（正文分片）→ tool_calls（工具轨迹）
+     * → tool_confirmation（HITL 确认）→ result（引用/修正正文）→ done；异常走 error/cancelled。</p>
+     */
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
     public SseEmitter streamChat(@RequestParam String message,
                                  @RequestParam(required = false) String sessionId,
@@ -190,6 +250,8 @@ public class ChatController {
             sessionId = "session-" + UUID.randomUUID().toString().substring(0,8);
         }
         String finalSessionId = sessionId;
+        // 先校验归属，避免为他人会话建立 SSE 连接
+        sessionManager.getOrCreateSession(finalSessionId, currentUserId(), UserContext.getTenantId());
         log.info("[chat] 收到流式对话请求: session={}, message={}, requestId={}",
                 finalSessionId, abbreviate(LogSanitizer.mask(message), 200), requestId);
 
@@ -211,11 +273,17 @@ public class ChatController {
 
         SseEmitter emitter = new SseEmitter(300_000L);
 
-        // 客户端断开/超时/出错时，自动取消后端正在执行的请求
+        // 客户端断开/超时/出错时，自动取消后端正在执行的请求，并释放待确认工具
         Runnable cancelTask = () -> agentLoopService.cancelBySession(finalSessionId);
-        emitter.onTimeout(cancelTask);
-        emitter.onError(t -> cancelTask.run());
-        // 不再注册 onCompletion：正常 complete() 同样会触发，会误取消同 session 的后续请求
+        emitter.onTimeout(() -> {
+            hitlConfirmationService.unregisterChannel(finalSessionId);
+            cancelTask.run();
+        });
+        emitter.onError(t -> {
+            hitlConfirmationService.unregisterChannel(finalSessionId);
+            cancelTask.run();
+        });
+        emitter.onCompletion(() -> hitlConfirmationService.unregisterChannel(finalSessionId));
 
         // 首帧返回sessionId给前端，方便后续取消
         try {
@@ -235,6 +303,17 @@ public class ChatController {
         String ctxUsername = UserContext.getUsername();
         String ctxRole = UserContext.getRole();
         String ctxTenant = UserContext.getTenantId();
+
+        // 注册工具人工确认通道：仅在本次 SSE 流有效，工具线程据此等待前端批准
+        hitlConfirmationService.registerChannel(finalSessionId, ctxUserId, ctxTenant, json -> {
+            try {
+                emitter.send(SseEmitter.event().name("tool_confirmation")
+                        .data(json, MediaType.APPLICATION_JSON));
+            } catch (Exception e) {
+                log.warn("sse send tool_confirmation error: {}", e.getMessage());
+            }
+        });
+
         // 用 MdcContext.wrap 包装：在请求线程（此处）即快照 MDC，SSE 子线程执行时恢复，
         // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId；
         // 交给受管线程池执行，避免每次请求裸 new Thread
@@ -264,7 +343,15 @@ public class ChatController {
                     @Override
                     public void onToolCalls(List<ToolExecutionRequest> toolExecutionRequests) {
                         try {
-                            String json = mapper.writeValueAsString(toolExecutionRequests);
+                            List<Map<String, String>> payload = new ArrayList<>();
+                            for (ToolExecutionRequest req : toolExecutionRequests) {
+                                Map<String, String> item = new HashMap<>();
+                                item.put("id", req.id());
+                                item.put("name", req.name());
+                                item.put("arguments", req.arguments());
+                                payload.add(item);
+                            }
+                            String json = mapper.writeValueAsString(payload);
                             emitter.send(SseEmitter.event().name("tool_calls").data(json, MediaType.APPLICATION_JSON));
                         } catch (Exception e) {
                             log.warn("sse send tool_calls error", e);
@@ -273,13 +360,19 @@ public class ChatController {
                     @Override
                     public void onDone(String fullText) {
                         try {
-                            // 只提取本轮正文 [ref:...] 真正引用到的法条，与同步接口口径一致
-                            List<Citation> citations = agentLoopService.extractCitations(finalSessionId1, fullText);
-                            log.info("[chat] 推送引用: session={}, count={}", finalSessionId1, citations.size());
+                            // 统一后处理：引用提取 + 幻觉法名清洗；若内容被修正，前端用 result.content 覆盖
+                            ResponsePostProcessor.Processed processed =
+                                    postProcessor.process(finalSessionId1, fullText);
+                            log.info("[chat] 推送引用: session={}, count={}, corrected={}",
+                                    finalSessionId1, processed.citations().size(), processed.corrected());
 
                             // 把引用和完成信号一起通过 result 事件推给前端
                             Map<String, Object> resultData = new HashMap<>();
-                            resultData.put("citations", citations);
+                            resultData.put("citations", processed.citations());
+                            if (processed.corrected()) {
+                                resultData.put("corrected", true);
+                                resultData.put("content", processed.content());
+                            }
 
                             String json = mapper.writeValueAsString(resultData);
                             emitter.send(SseEmitter.event().name("result").data(json, MediaType.APPLICATION_JSON));
@@ -288,11 +381,11 @@ public class ChatController {
                             emitter.send(SseEmitter.event().name("done").data("{\"ok\":true}", MediaType.APPLICATION_JSON));
                             emitter.complete();
                             // 只清理本会话的引用缓存，避免误伤并发中的其他会话
-                            agentTools.clearCitationCache(finalSessionId1);
+                            citationStore.clearSession(finalSessionId1);
                         } catch (Exception e) {
                             log.error("推送最终引用失败", e);
                             emitter.complete();
-                            agentTools.clearCitationCache(finalSessionId1);
+                            citationStore.clearSession(finalSessionId1);
                         }
                     }
                     @Override
@@ -334,6 +427,10 @@ public class ChatController {
         return emitter;
     }
 
+    //endregion
+
+    //region 【D】取消 / 人工确认 / 记忆清理
+
     /**
      * 取消正在执行的请求
      */
@@ -348,6 +445,7 @@ public class ChatController {
             cancelled = agentLoopService.cancelByRequestId(requestId.trim());
             by = "requestId";
         } else if (sessionId != null && !sessionId.isBlank()) {
+            sessionManager.assertOwnership(sessionId.trim(), currentUserId(), UserContext.getTenantId());
             cancelled = agentLoopService.cancelBySession(sessionId.trim());
             by = "sessionId";
         }
@@ -360,9 +458,63 @@ public class ChatController {
         return result;
     }
 
+    /**
+     * 提交工具人工确认结果。只允许发起该会话的同一用户/租户操作。
+     */
+    @PostMapping("/confirm")
+    public ResponseEntity<Map<String, Object>> confirmTool(@RequestBody Map<String, Object> body) {
+        Object idValue = body == null ? null : body.get("confirmationId");
+        String confirmationId = idValue == null ? null : idValue.toString();
+        Object approvedValue = body == null ? null : body.get("approved");
+        boolean approved = approvedValue instanceof Boolean b
+                ? b : Boolean.parseBoolean(String.valueOf(approvedValue));
+
+        boolean resolved = hitlConfirmationService.resolve(
+                confirmationId, approved, UserContext.getUserId(), UserContext.getTenantId());
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", resolved);
+        if (resolved) {
+            result.put("approved", approved);
+        } else {
+            result.put("message", "确认请求不存在、已过期或无权操作");
+        }
+        return ResponseEntity.ok(result);
+    }
+
+    /**
+     * 删除长期记忆：scope=session 需传 sessionId 并校验归属；scope=user（默认）删除当前用户全部记忆。
+     */
+    @DeleteMapping("/memory")
+    public ResponseEntity<?> clearMemory(@RequestParam(required = false) String scope,
+                                         @RequestParam(required = false) String sessionId) {
+        String target = scope == null || scope.isBlank() ? "user" : scope.toLowerCase();
+        boolean cleared;
+        if ("session".equals(target)) {
+            if (sessionId == null || sessionId.isBlank()) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "error", "缺少 sessionId"));
+            }
+            sessionManager.assertOwnership(sessionId, currentUserId(), UserContext.getTenantId());
+            cleared = longTermMemoryService.clearSessionMemories(sessionId);
+        } else {
+            cleared = longTermMemoryService.clearUserMemories();
+        }
+        return ResponseEntity.ok(Map.of("success", cleared, "scope", target));
+    }
+
+    //endregion
+
+    //region 【E】健康检查与辅助方法
+
+    /** 轻量健康检查：确认会话/记忆存储可用，便于试点环境探活。 */
     @GetMapping("/health")
     public Map<String, Object> health() {
         return Map.of("status", "ok");
+    }
+
+    /** 当前登录用户 ID 的字符串形式；未登录返回 null，供 SessionManager 做归属校验。 */
+    private static String currentUserId() {
+        Long id = UserContext.getUserId();
+        return id == null ? null : String.valueOf(id);
     }
 
     /**
@@ -395,5 +547,7 @@ public class ChatController {
         }
         return sb.toString();
     }
+
+    //endregion
 
 }

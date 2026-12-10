@@ -10,7 +10,7 @@ import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.service.law.KnowledgeService;
 import com.zlh.aiagent.service.law.LawRetrievalService;
-import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.service.common.CitationStore;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
@@ -23,9 +23,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -48,7 +51,7 @@ public class LegalConsultationSubAgent implements ISubAgent {
     private DeepSeekModel deepSeekModel;
 
     @Autowired
-    private AgentTools agentTools;
+    private CitationStore citationStore;
 
     @Autowired
     private SessionManager sessionManager;
@@ -62,6 +65,16 @@ public class LegalConsultationSubAgent implements ISubAgent {
     /** 自动注入的所内知识片段条数与相似度阈值：只取高相关，避免噪声挤占上下文 */
     private static final int KB_TOP_K = 3;
     private static final double KB_MIN_SCORE = 0.45;
+
+    /** 法条召回条数：口语化提问需要更宽的候选池，避免核心条文被挤掉 */
+    private static final int CLAUSE_TOP_K = 8;
+
+    /** 劳资纠纷的规则化补充检索：主召回常只命中实体条款，时效与举证责任需要额外补 */
+    private static final List<String> LABOR_KEYWORDS = List.of(
+            "劳动", "工资", "加班", "解除", "辞退", "试用期", "社保", "工伤", "竞业", "二倍", "经济补偿", "年休假");
+    private static final String LABOR_SUPPLEMENT_QUERY = "劳动争议 仲裁时效 一年 举证责任";
+    /** 注入模型的总条数上限（主召回 + 补充） */
+    private static final int MAX_CLAUSES = 10;
 
     /** 单条历史消息截断长度，防止早期长答案把 Prompt 撑爆。 */
     private static final int HISTORY_ITEM_MAX_CHARS = 400;
@@ -96,10 +109,16 @@ public class LegalConsultationSubAgent implements ISubAgent {
         long start = System.currentTimeMillis();
         try {
             // 1. 检索法条（阈值 0.3：口语化提问用 0.4 容易一条都召不回）
-            List<RetrievedClause> clauses = lawRetrievalService.searchClauses(task, 5, 0.3);
+            //    先把口语化问题改写成检索关键词，再召回；改写失败自动回退原问题
+            String searchQuery = expandQuery(task);
+            List<RetrievedClause> clauses = lawRetrievalService.searchClauses(searchQuery, CLAUSE_TOP_K, 0.3);
+            if (clauses.isEmpty() && !searchQuery.equals(task)) {
+                clauses = lawRetrievalService.searchClauses(task, CLAUSE_TOP_K, 0.3);
+            }
+            clauses = supplementLaborClauses(task, clauses);
 
             // 2. 注册引用（关键：让外层 extractCitations 能拿到）
-            String refTag = agentTools.registerCitations(clauses);
+            String refTag = citationStore.registerAll(clauses);
 
             // 2.1 所内知识库：把高相关片段一并作为参考（租户取自请求上下文）
             List<Map<String, Object>> kbHits = searchKnowledge(task);
@@ -130,11 +149,16 @@ public class LegalConsultationSubAgent implements ISubAgent {
     public String executeStream(String task, Map<String, Object> context,
                                 IAgentStreamCallback callback) {
         try {
-            // 1. 检索法条（阈值 0.3）
-            List<RetrievedClause> clauses = lawRetrievalService.searchClauses(task, 5, 0.3);
+            // 1. 检索法条（阈值 0.3）；口语化问题先改写为检索关键词
+            String searchQuery = expandQuery(task);
+            List<RetrievedClause> clauses = lawRetrievalService.searchClauses(searchQuery, CLAUSE_TOP_K, 0.3);
+            if (clauses.isEmpty() && !searchQuery.equals(task)) {
+                clauses = lawRetrievalService.searchClauses(task, CLAUSE_TOP_K, 0.3);
+            }
+            clauses = supplementLaborClauses(task, clauses);
 
             // 2. 注册引用（在 SSE 线程内执行，sessionId 正确）
-            String refTag = agentTools.registerCitations(clauses);
+            String refTag = citationStore.registerAll(clauses);
 
             // 2.1 所内知识库：高相关片段作为参考（SSE 线程已恢复租户上下文）
             List<Map<String, Object>> kbHits = searchKnowledge(task);
@@ -207,6 +231,7 @@ public class LegalConsultationSubAgent implements ISubAgent {
                 如果检索结果为空或与问题无关，请直接回答“未检索到相关法条，建议人工核查”。
                 回答中必须引用具体法律名称和条号，并原样保留 [ref:xxx] 标签。
                 若【律所内部知识】与本问题相关，应优先遵循律所内部制度与办案规范，并注明来源标题（如：根据《合同用印与归档管理办法》）。
+                涉及劳动争议时，如材料包含仲裁时效或举证责任规定，应提示申请仲裁的时效期间与举证注意事项。
                 """;
 
         StringBuilder userPrompt = new StringBuilder("【检索到的法条】\n");
@@ -244,6 +269,72 @@ public class LegalConsultationSubAgent implements ISubAgent {
                 .build();
     }
 
+
+    /**
+     * 把口语化问题改写成法条检索关键词（如“公司没签合同能主张双倍工资吗”
+     * → “未订立书面劳动合同 二倍工资”），提升核心条文的召回率。
+     * 任何异常都回退原问题，不影响主流程。
+     */
+    private String expandQuery(String task) {
+        if (task == null || task.isBlank()) {
+            return task;
+        }
+        try {
+            String prompt = "把下面的法律咨询问题改写成用于法条检索的关键词：保留核心法律概念与诉求"
+                    + "（如：未订立书面劳动合同、二倍工资、仲裁时效），只输出一行关键词，不要解释。\n问题：" + task;
+            ChatResponse resp = deepSeekModel.doChat(ChatRequest.builder()
+                    .messages(List.of(UserMessage.from(prompt)))
+                    .build(), CallType.ROUTING, null);
+            String text = resp == null || resp.aiMessage() == null ? null : resp.aiMessage().text();
+            if (text == null || text.isBlank()) {
+                return task;
+            }
+            String cleaned = text.replaceAll("\\s+", " ").trim();
+            return cleaned.length() > 80 ? task : cleaned;
+        } catch (Exception e) {
+            log.warn("检索词改写失败，使用原问题: {}", e.getMessage());
+            return task;
+        }
+    }
+
+    /**
+     * 劳资纠纷规则化补充检索：追加仲裁时效与举证责任条款（按法名+条号去重、总量封顶）。
+     * 主召回按问题语义排序，时效/举证这类“背景规则”经常排在后面被截掉。
+     */
+    private List<RetrievedClause> supplementLaborClauses(String task, List<RetrievedClause> clauses) {
+        if (task == null || task.isBlank()) {
+            return clauses;
+        }
+        String lower = task.toLowerCase();
+        if (LABOR_KEYWORDS.stream().noneMatch(lower::contains)) {
+            return clauses;
+        }
+        try {
+            List<RetrievedClause> extra = lawRetrievalService.searchClauses(LABOR_SUPPLEMENT_QUERY, 4, 0.3);
+            if (extra == null || extra.isEmpty()) {
+                return clauses;
+            }
+            Set<String> seen = new HashSet<>();
+            for (RetrievedClause c : clauses) {
+                seen.add(clauseKey(c));
+            }
+            List<RetrievedClause> merged = new ArrayList<>(clauses);
+            for (RetrievedClause c : extra) {
+                if (c != null && seen.add(clauseKey(c))) {
+                    merged.add(c);
+                }
+            }
+            return merged.size() > MAX_CLAUSES ? new ArrayList<>(merged.subList(0, MAX_CLAUSES)) : merged;
+        } catch (Exception e) {
+            log.warn("劳资补充检索失败，忽略: {}", e.getMessage());
+            return clauses;
+        }
+    }
+
+    private static String clauseKey(RetrievedClause c) {
+        return (c.getLawName() == null ? "" : c.getLawName()) + "|"
+                + (c.getArticleNo() == null ? "" : c.getArticleNo());
+    }
 
     /** 检索所内知识；知识库未配置或检索失败时返回空列表，不影响咨询主流程。 */
     private List<Map<String, Object>> searchKnowledge(String task) {

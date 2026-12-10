@@ -1,4 +1,4 @@
-package com.zlh.aiagent.service.code;
+package com.zlh.aiagent.service.common;
 
 import com.zlh.aiagent.config.DomainConfig;
 import com.zlh.aiagent.data.common.EvaluationResult;
@@ -121,11 +121,8 @@ public class SelfEvaluationService {
 
         // 动态 JSON 示例
         StringBuilder jsonExample = new StringBuilder("{\n");
-        for (int i = 0; i < dimensions.size(); i++) {
-            DomainConfig.EvaluationDimension d = dimensions.get(i);
-            jsonExample.append("    \"").append(d.getName()).append("\": 8.5");
-            if (i < dimensions.size() - 1) jsonExample.append(",");
-            jsonExample.append("\n");
+        for (DomainConfig.EvaluationDimension d : dimensions) {
+            jsonExample.append("    \"").append(d.getName()).append("\": 8.5,\n");
         }
         jsonExample.append("    \"strengths\": [\"优点1\", \"优点2\"],\n");
         jsonExample.append("    \"weaknesses\": [\"缺点1\", \"缺点2\"],\n");

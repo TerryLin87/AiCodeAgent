@@ -1,6 +1,7 @@
 package com.zlh.aiagent.tools;
 
 import com.zlh.aiagent.data.law.RetrievedClause;
+import com.zlh.aiagent.service.common.CitationStore;
 import com.zlh.aiagent.service.law.LawRetrievalService;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
@@ -39,7 +40,7 @@ public class LawTools {
      * 复用通用引用缓存与 [ref:...] 标记。
      */
 //    @Autowired
-    private AgentTools agentTools;
+    private CitationStore citationStore;
 
     @Tool("查询相关法律法规。当需要审查合同条款是否合法、或需要引用法律依据时使用。"
             + "query 只填法规简称或核心法律概念（如“反跨境腐败法”“劳动合同试用期期限”“违约金上限”），"
@@ -105,7 +106,7 @@ public class LawTools {
         }
 
         // 追加 [ref:id1,id2] 标记，供 CodeAgentLoopService.extractCitations 还原成 Citation
-        return sb + agentTools.registerCitations(clauses);
+        return sb + citationStore.registerAll(clauses);
     }
 
     /**

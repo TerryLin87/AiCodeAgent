@@ -7,7 +7,7 @@ import com.zlh.aiagent.data.code.RetrievedCode;
 import com.zlh.aiagent.service.code.CallRelationService;
 import com.zlh.aiagent.service.code.CodeRetrievalService;
 import com.zlh.aiagent.service.code.HybridSearchService;
-import com.zlh.aiagent.service.code.SelfEvaluationService;
+import com.zlh.aiagent.service.common.SelfEvaluationService;
 import com.zlh.aiagent.service.common.AutoFixerService;
 import com.zlh.aiagent.service.common.LongTermMemoryService;
 import com.zlh.aiagent.service.common.SessionManager;

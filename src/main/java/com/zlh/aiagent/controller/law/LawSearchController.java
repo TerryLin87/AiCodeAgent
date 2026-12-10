@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.common.RetrievalResult;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.service.law.LawRetrievalService;
-import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.service.common.CitationStore;
 import io.milvus.v2.client.MilvusClientV2;
 import io.milvus.v2.service.vector.request.QueryReq;
 import io.milvus.v2.service.vector.response.QueryResp;
@@ -30,7 +30,7 @@ public class LawSearchController {
      * 比前端从正文正则抠出的更精确（解决“简称 vs 全称”对不上）。
      */
     @Autowired
-    private AgentTools agentTools;
+    private CitationStore citationStore;
 
     @Autowired
     private MilvusClientV2 milvusClient;
@@ -118,7 +118,7 @@ public class LawSearchController {
         boolean resolvedFromCache = false;
         if (sourceId != null && !sourceId.isBlank()) {
             // 详情页是无会话上下文的独立请求，只可查全局桶（sessionId=null）
-            RetrievalResult cached = agentTools.findCitation(null, sourceId);
+            RetrievalResult cached = citationStore.find(null, sourceId);
             if (cached != null) {
                 String cachedLawName = cached.getMetadata("lawName");
                 if (cachedLawName != null && !cachedLawName.isBlank()) {
@@ -172,6 +172,8 @@ public class LawSearchController {
         String documentType = null;
         String practiceArea = null;
         String resolvedLawName = lawName;
+        // 底层条文存在重复入库，详情页按「条号 + 内容」去重，避免同一法条展示两遍
+        java.util.Set<String> seenArticles = new java.util.HashSet<>();
 
         for (QueryResp.QueryResult row : rows) {
             Map<String, Object> entity = row == null ? null : row.getEntity();
@@ -184,6 +186,9 @@ public class LawSearchController {
                     : flatRow(entity);
             String aNo = str(meta.get("articleNo"));
             String content = metadataMode ? str(entity.get(TEXT_FIELD)) : str(entity.get("content"));
+            if (!seenArticles.add(aNo + "|" + (content == null ? "" : content.hashCode()))) {
+                continue;
+            }
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("articleNo", aNo);

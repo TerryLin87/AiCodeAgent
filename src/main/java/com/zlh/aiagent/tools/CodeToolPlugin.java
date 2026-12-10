@@ -20,6 +20,9 @@ public class CodeToolPlugin implements IToolPlugin {
     @Autowired
     private AgentTools agentTools;
 
+    @Autowired
+    private SubAgentTools subAgentTools;
+
     @Override
     public String getDomainName() {
         return "code";
@@ -27,6 +30,6 @@ public class CodeToolPlugin implements IToolPlugin {
 
     @Override
     public List<Object> getToolBeans() {
-        return List.of(agentTools);
+        return List.of(agentTools, subAgentTools);
     }
 }

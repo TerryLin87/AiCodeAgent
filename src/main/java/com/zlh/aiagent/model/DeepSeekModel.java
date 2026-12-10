@@ -60,6 +60,9 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @Slf4j
 public class DeepSeekModel implements ChatModel {
+
+    //region 【A】配置、模型选择与熔断
+
     private static final String DEFAULT_API_URL = "https://api.deepseek.com/chat/completions";
     private static final int MAX_RETRIES = 2;
 
@@ -179,6 +182,10 @@ public class DeepSeekModel implements ChatModel {
         }
         return model;
     }
+
+    //endregion
+
+    //region 【B】同步调用
 
     // ================================================================
     // ChatModel 接口：同步
@@ -301,6 +308,10 @@ public class DeepSeekModel implements ChatModel {
             throw new RetryableException("Network error calling DeepSeek model " + model, e);
         }
     }
+
+    //endregion
+
+    //region 【C】SSE 流式调用
 
     // ================================================================
     // 流式：streamChat
@@ -571,6 +582,10 @@ public class DeepSeekModel implements ChatModel {
         done.countDown();
     }
 
+    //endregion
+
+    //region 【D】请求构建与报文日志
+
     // ================================================================
     // LLM 报文日志（均由 agent.trace.llm-payload 控制：full | summary | off）
     // ================================================================
@@ -766,6 +781,10 @@ public class DeepSeekModel implements ChatModel {
         return obj;
     }
 
+    //endregion
+
+    //region 【E】响应解析、用量与资源释放
+
     // ================================================================
     // 响应解析
     // ================================================================
@@ -869,6 +888,10 @@ public class DeepSeekModel implements ChatModel {
         RetryableException(String msg, Throwable cause) { super(msg, cause); }
     }
 
+    //endregion
+
+    //region 【F】Builder
+
     public static Builder builder() { return new Builder(); }
 
     public static class Builder {
@@ -894,4 +917,7 @@ public class DeepSeekModel implements ChatModel {
 
         public DeepSeekModel build() { return new DeepSeekModel(this); }
     }
+
+    //endregion
+
 }

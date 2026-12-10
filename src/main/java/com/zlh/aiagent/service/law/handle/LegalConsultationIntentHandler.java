@@ -31,6 +31,11 @@ public class LegalConsultationIntentHandler implements IIntentHandler {
     @Override
     public boolean matches(String message) {
         if (message == null || message.isBlank()) return false;
+        // 命中“所内知识/多工具/并行委托”等强信号时，交给主 Agent 的工具链路，
+        // 否则会被咨询子 Agent 截胡，导致工具型任务（如并行子 Agent）不可用。
+        if (subAgentRoutingService.routeByStrongKeyword(message) == null) {
+            return false;
+        }
         String lower = message.toLowerCase();
         return legalConsultationSubAgent.getRoutingKeywords().stream()
                 .anyMatch(k -> lower.contains(k.toLowerCase()));

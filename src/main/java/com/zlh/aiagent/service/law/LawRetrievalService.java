@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -156,6 +158,9 @@ public class LawRetrievalService {
                 ReviewTrace.error("检索·源失败", e, "source", src.name(), "query", query);
             }
         }
+
+        // 去重：同一法条可能因重复入库或多源召回出现多次，重复占位会挤压其他候选
+        candidates = dedupe(candidates);
 
         // 回标校验：粗抽的法名必须能在召回候选的 lawName 里找到，否则视为误抽
         String lawName = verifyLawName(rawLawName, articleNo, candidates);
@@ -300,6 +305,28 @@ public class LawRetrievalService {
      * <p>裸法名正则从最左起步，容易把前缀动词一起吃进来（"根据劳动合同法"），
      * 因此校验失败时再逐字去掉前缀重试；仍失败则丢弃，避免用错误法名参与加权重排。</p>
      */
+    /** 按「法名 + 条号 + 内容哈希」去重，保留分数最高的一条；顺序保持首次出现顺序。 */
+    static List<RetrievedClause> dedupe(List<RetrievedClause> candidates) {
+        if (candidates == null || candidates.size() <= 1) {
+            return candidates;
+        }
+        Map<String, RetrievedClause> unique = new LinkedHashMap<>();
+        for (RetrievedClause c : candidates) {
+            if (c == null) {
+                continue;
+            }
+            String law = c.getLawName() == null ? "" : c.getLawName();
+            String article = c.getArticleNo() == null ? "" : c.getArticleNo();
+            String content = c.getContent() == null ? "" : c.getContent();
+            String key = law + "|" + article + "|" + content.hashCode();
+            RetrievedClause prev = unique.get(key);
+            if (prev == null || c.getScore() > prev.getScore()) {
+                unique.put(key, c);
+            }
+        }
+        return new ArrayList<>(unique.values());
+    }
+
     private String verifyLawName(String raw, String articleNo, List<RetrievedClause> clauses) {
         if (raw == null) {
             return null;

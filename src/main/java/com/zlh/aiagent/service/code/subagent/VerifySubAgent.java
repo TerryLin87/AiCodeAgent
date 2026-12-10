@@ -4,7 +4,7 @@ import com.hankcs.hanlp.HanLP;
 import com.zlh.aiagent.data.common.EvaluationResult;
 import com.zlh.aiagent.data.common.subagent.SubAgentResult;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
-import com.zlh.aiagent.service.code.SelfEvaluationService;
+import com.zlh.aiagent.service.common.SelfEvaluationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

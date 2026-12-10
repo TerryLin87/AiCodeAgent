@@ -1,9 +1,16 @@
 package com.zlh.aiagent.utils.aspect;
 
+import com.zlh.aiagent.config.ToolSecurityProperties;
+import com.zlh.aiagent.service.common.AgentRunBudget;
+import com.zlh.aiagent.service.common.HitlConfirmationService;
+import com.zlh.aiagent.service.common.ToolPermissionService;
 import com.zlh.aiagent.tools.ToolCallGuard;
+import com.zlh.aiagent.tools.ToolCallTrace;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.ReviewTrace;
 import com.zlh.aiagent.utils.UserContext;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -14,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.*;
@@ -23,6 +31,12 @@ import java.util.concurrent.*;
 @Component
 public class ToolCallAspect {
     private final ToolCallGuard toolCallGuard;
+    private final ToolPermissionService toolPermissionService;
+    private final ToolSecurityProperties toolSecurityProperties;
+    private final AgentRunBudget agentRunBudget;
+    private final HitlConfirmationService hitlConfirmationService;
+    private final ToolCallTrace toolCallTrace;
+    private final MeterRegistry meterRegistry;
     private final ExecutorService toolExecutor;
 
     @Value("${agent.tool.max-return-chars:8000}")
@@ -52,8 +66,20 @@ public class ToolCallAspect {
     @Value("${agent.tool.timeout.default:15}")
     private long defaultTimeout;
 
-    public ToolCallAspect(ToolCallGuard toolCallGuard) {
+    public ToolCallAspect(ToolCallGuard toolCallGuard,
+                          ToolPermissionService toolPermissionService,
+                          ToolSecurityProperties toolSecurityProperties,
+                          AgentRunBudget agentRunBudget,
+                          HitlConfirmationService hitlConfirmationService,
+                          ToolCallTrace toolCallTrace,
+                          MeterRegistry meterRegistry) {
         this.toolCallGuard = toolCallGuard;
+        this.toolPermissionService = toolPermissionService;
+        this.toolSecurityProperties = toolSecurityProperties;
+        this.agentRunBudget = agentRunBudget;
+        this.hitlConfirmationService = hitlConfirmationService;
+        this.toolCallTrace = toolCallTrace;
+        this.meterRegistry = meterRegistry;
         this.toolExecutor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "tool-executor");
             t.setDaemon(true);
@@ -68,6 +94,26 @@ public class ToolCallAspect {
         String toolName = method.getName();
 
         String sessionId = ToolCallGuard.getCurrentSession();
+
+        // 0. 角色权限：未授权的工具直接拦截，不进入执行
+        String denied = toolPermissionService.denyReason(toolName);
+        if (denied != null) {
+            return denied;
+        }
+
+        // 0.1 执行预算：超时/超次数后不再执行任何工具，迫使模型收尾
+        String budgetDenied = agentRunBudget.checkBeforeTool(sessionId, toolName);
+        if (budgetDenied != null) {
+            return budgetDenied;
+        }
+
+        // 0.2 人工确认：高风险工具在交互式会话中需用户批准后才执行
+        String argsJson = abbreviate(Arrays.toString(pjp.getArgs()), argMaxChars);
+        String hitlBlocked = hitlConfirmationService.confirmIfNeeded(sessionId, toolName, argsJson);
+        if (hitlBlocked != null) {
+            log.info("工具被人工确认拦截: session={}, tool={}", sessionId, toolName);
+            return hitlBlocked;
+        }
 
         // 1. 前置：工具调用计数
         if (sessionId != null){
@@ -93,7 +139,6 @@ public class ToolCallAspect {
         String usernameSnapshot = UserContext.getUsername();
         String roleSnapshot = UserContext.getRole();
         String tenantSnapshot = UserContext.getTenantId();
-        String argsJson = abbreviate(Arrays.toString(pjp.getArgs()), argMaxChars);
         try {
             Future<Object> future = toolExecutor.submit(() -> {
                 MdcContext.restore(mdcSnapshot);
@@ -119,18 +164,40 @@ public class ToolCallAspect {
             } catch (TimeoutException e) {
                 future.cancel(true);
                 log.warn("工具 {} 执行超时（{}s），session={}", toolName, timeoutSec, sessionId);
-                return "[工具执行超时] " + toolName + " 超过 " + timeoutSec + " 秒未返回，请简化查询或重试。";
+                return "[TOOL_ERROR] tool=" + toolName + " code=TIMEOUT timeout=" + timeoutSec
+                        + "s message=超过时限未返回，请简化查询或稍后重试。";
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
                 log.error("工具 {} 执行异常", toolName, cause);
-                return "[工具执行失败] " + toolName + ": " + safeMessage(cause);
+                return "[TOOL_ERROR] tool=" + toolName + " code=EXECUTION message=" + safeMessage(cause);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return "[工具执行中断] " + toolName;
+                return "[TOOL_ERROR] tool=" + toolName + " code=INTERRUPTED message=执行被中断。";
             }
         } finally {
             long cost = System.currentTimeMillis() - start;
-            log.info("工具调用: session={}, tool={}, cost={}ms", sessionId, toolName, cost);
+            String status = classifyResult(result);
+            try {
+                Counter.builder("agent.tool.calls")
+                        .description("Agent 工具调用次数")
+                        .tags("tool", toolName, "status", status)
+                        .register(meterRegistry)
+                        .increment();
+            } catch (Exception e) {
+                log.debug("工具指标记录失败: {}", e.getMessage());
+            }
+            log.info("工具调用: session={}, tool={}, cost={}ms, status={}", sessionId, toolName, cost, status);
+            // 本地工具统一写轨迹：供 toolCalls 返回、计划步骤回填与排障使用
+            if (sessionId != null) {
+                toolCallTrace.record(sessionId, ToolCallTrace.Record.builder()
+                        .toolName(toolName)
+                        .arguments(argsJson)
+                        .resultSummary(abbreviate(result == null ? "" : String.valueOf(result), 200))
+                        .success("OK".equals(status))
+                        .costMs(cost)
+                        .timestamp(LocalDateTime.now())
+                        .build());
+            }
             // 结构化落盘：入参 + 返回摘要，便于事后复盘每一次工具调用
             ReviewTrace.event("tool_call", "tool", toolName, "session", sessionId,
                     "costMs", cost, "args", argsJson,
@@ -147,6 +214,10 @@ public class ToolCallAspect {
     }
 
     private long timeoutOf(String toolName) {
+        Long override = toolSecurityProperties.getTimeouts().get(toolName);
+        if (override != null) {
+            return override;
+        }
         return switch (toolName) {
             case "readFile" -> readFileTimeout;
             case "searchCode" -> searchCodeTimeout;
@@ -155,6 +226,22 @@ public class ToolCallAspect {
             case "searchFirmKnowledge" -> knowledgeTimeout;
             default -> defaultTimeout;
         };
+    }
+
+    private static String classifyResult(Object result) {
+        if (!(result instanceof String s)) {
+            return "OK";
+        }
+        if (s.startsWith("[TOOL_ERROR")) {
+            return "ERROR";
+        }
+        if (s.startsWith("[BUDGET_EXHAUSTED")) {
+            return "BUDGET";
+        }
+        if (s.startsWith("[权限不足")) {
+            return "DENIED";
+        }
+        return "OK";
     }
 
     private String safeMessage(Throwable t) {

@@ -1,5 +1,6 @@
 package com.zlh.aiagent.controller;
 
+import com.zlh.aiagent.data.common.execeptions.SessionAccessDeniedException;
 import com.zlh.aiagent.data.common.http.AgentResponse;
 import com.zlh.aiagent.utils.MdcContext;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,12 @@ public class GlobalExceptionHandler {
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
                 .findFirst().orElse("参数校验失败");
         return build(HttpStatus.BAD_REQUEST, "invalid_param", msg);
+    }
+
+    /** 会话归属校验失败：禁止续接他人的会话 */
+    @ExceptionHandler(SessionAccessDeniedException.class)
+    public ResponseEntity handleSessionAccessDenied(SessionAccessDeniedException e) {
+        return build(HttpStatus.FORBIDDEN, "session_forbidden", e.getMessage());
     }
 
     /** 兜底：不向前端暴露内部堆栈 */

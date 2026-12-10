@@ -15,7 +15,7 @@ import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.common.IdempotencyService;
-import com.zlh.aiagent.tools.AgentTools;
+import com.zlh.aiagent.service.common.CitationStore;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.RiskReportParser;
 import com.zlh.aiagent.utils.ReviewTrace;
@@ -42,9 +42,26 @@ import java.util.*;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
+/**
+ * 合同审查主流水线。
+ *
+ * <p>执行顺序：
+ * <ol>
+ *   <li>解析合同全文（ToolsMCP）；</li>
+ *   <li>Pre-playbook 规则审查 + 法条预检索；</li>
+ *   <li>第二轮合规校验（确定性检查 + 法条支撑）；</li>
+ *   <li>风险清洗/去重/引用校验，生成 Markdown 报告；</li>
+ *   <li>合同与风险落库、导出 Word、回写 token 用量。</li>
+ * </ol>
+ *
+ * <p>同步与 SSE 流式共用 {@code runReviewPipeline}；异步审查由
+ * {ReviewTaskService} 在单线程池中调用本类，避免并发审查打满模型与内存。</p>
+ */
 @Slf4j
 @Service
 public class ContractReviewAgentService {
+
+    //region 【A】依赖与 HTTP 客户端
 
     @Autowired
     private DeepSeekModel deepSeekModel;
@@ -68,8 +85,8 @@ public class ContractReviewAgentService {
     private LawRetrievalService lawRetrievalService;
 
     /** 引用缓存：把预检索到的法条登记进去，前端才能用 sourceId 反查法条详情。 */
-    @Autowired(required = false)
-    private AgentTools agentTools;
+    @Autowired
+    private CitationStore citationStore;
 
     /** SSE 受管线程池：替代裸 new Thread，避免高并发下线程无上限增长。 */
     @Autowired
@@ -200,6 +217,10 @@ public class ContractReviewAgentService {
             __CONTRACT_TEXT__
             """;
 
+    //endregion
+
+    //region 【B】审查入口（同步 / SSE / 异步复用）
+
     /**
      * 供异步审查任务复用同一条流水线；单飞锁与 trace 生命周期由调用方（ReviewTaskService）管理。
      */
@@ -324,6 +345,10 @@ public class ContractReviewAgentService {
         }
     }
 
+    //endregion
+
+    //region 【C】核心审查流水线
+
     // =========================================================================================
     // 核心公共流水线：统一编排、双轮审查、token 累加、落库、导出
     // =========================================================================================
@@ -415,9 +440,9 @@ public class ContractReviewAgentService {
         List<RetrievedClause> lawRefs = flattenLawRefs(itemRefs);
         String lawRefBlock = buildLawRefBlock(lawRefs);                       // 第一轮用：扁平清单
         String groupedLawRef = buildGroupedLawRefBlock(checkItems, itemRefs); // 第二轮用：按检查项分组
-        if (agentTools != null) {
+        if (citationStore != null) {
             try {
-                agentTools.registerCitations(lawRefs);   // 登记引用缓存，供前端按 sourceId 反查法条详情
+                citationStore.registerAll(lawRefs);   // 登记引用缓存，供前端按 sourceId 反查法条详情
             } catch (Exception e) {
                 log.warn("登记法条引用缓存失败: {}", e.getMessage());
             }
@@ -548,9 +573,9 @@ public class ContractReviewAgentService {
         String deterministicVersion = DeterministicChecker.fingerprint(detRules);
         Map<String, List<RetrievedClause>> detRefsByRule = retrieveLawRefsByRule(detRules);
         Map<String, String> detRefByRule = pickTopRefByRule(detRefsByRule);
-        if (agentTools != null) {
+        if (citationStore != null) {
             try {
-                agentTools.registerCitations(flattenLawRefs(detRefsByRule));
+                citationStore.registerAll(flattenLawRefs(detRefsByRule));
             } catch (Exception e) {
                 log.warn("登记核对轮法条引用缓存失败: {}", e.getMessage());
             }
@@ -698,6 +723,13 @@ public class ContractReviewAgentService {
      *
      * <p>读取失败或无规则时返回空列表，由调用方退回 MCP 文本流程，不阻断审查。</p>
      */
+    //endregion
+
+    //region 【D】Playbook 规则审查
+
+    /**
+     * 按合同类型加载结构化 Playbook 规则；没有规则时退化为开放式审查。
+     */
     private List<PlaybookRule> loadPlaybookRules(String contractType) {
         try {
             List<PlaybookRule> rules = playbookRuleRepository.findByContractTypeOrderByRuleKey(contractType);
@@ -805,6 +837,13 @@ public class ContractReviewAgentService {
      * <p>第二节 Playbook 偏离（第一轮），第三节法律合规风险（第二轮，仅含本地法条清单可支撑的条目）；
      * 入参均需为已 normalize、且合规部分已通过 {@link #filterBlocksWithRef} 过滤的文本。</p>
      */
+    //endregion
+
+    //region 【E】报告生成与风险块清洗
+
+    /**
+     * 合并两轮风险，生成最终 Markdown 审查报告（标题、结论、风险明细、法条依据）。
+     */
     private String formatFinalReport(String playbookRisks, String complianceRisks,
                                      String deterministicRisks, String undeterminedNote,
                                      String positionLabel) {
@@ -883,6 +922,13 @@ public class ContractReviewAgentService {
      * <p>返回 key = 检查项 key、value = 该条目对应的候选法条列表。每项独立检索，
      * 使每条检查项都有可引用的本地条文；检索失败（如向量库不可用）只记日志、
      * 该项候选为空，不阻断审查。</p>
+     */
+    //endregion
+
+    //region 【F】法条预检索与引用块构建
+
+    /**
+     * 按合规检查项批量检索法条，供第二轮校验引用；结果按检查项分组。
      */
     private Map<String, List<RetrievedClause>> retrieveLawRefsByItem(List<ComplianceChecker.CheckItem> items) {
         Map<String, List<RetrievedClause>> map = new LinkedHashMap<>();
@@ -1102,6 +1148,11 @@ public class ContractReviewAgentService {
      *
      * @param seenTitles 跨轮共享的已见标题集合（调用方复用同一集合即可实现跨轮去重）
      */
+    //endregion
+
+    //region 【G】风险去重、过滤与计数
+
+    /** 按风险标题去重，保留首次出现的风险块，避免两轮审查重复列同一问题。 */
     private String dedupeRiskBlocks(String normalized, String prefix, Set<String> seenTitles) {
         if (normalized == null || normalized.isBlank()) return "";
         String marker = "#### " + prefix + "：";
@@ -1206,6 +1257,13 @@ public class ContractReviewAgentService {
      * 保证落库的 token 覆盖三轮调用。</p>
      *
      * @return 落库后的 ContractInfo（含自增 id，供风险项关联）；失败返回 null
+     */
+    //endregion
+
+    //region 【H】合同信息落库与 token 统计
+
+    /**
+     * 从报告与合同文本中提取合同要素（相对方、金额、期限），保存合同台账与风险明细。
      */
     private ContractInfo extractAndSaveContractInfo(String filePath, String contractText, String reportFileName,
                                                     int[] tokenAcc, String playbookVersion,
@@ -1352,6 +1410,10 @@ public class ContractReviewAgentService {
     /**
      * 流水线结果：一次性把文件名、正文、token、结构化风险四个信息带回来。
      */
+    //endregion
+
+    //region 【I】流水线结果模型
+
     public static class ReviewPipelineResult {
         public final String fileName;
         public final String content;
@@ -1372,4 +1434,7 @@ public class ContractReviewAgentService {
             this.profileName = profileName;
         }
     }
+
+    //endregion
+
 }

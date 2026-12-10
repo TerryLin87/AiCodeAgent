@@ -1,10 +1,101 @@
 agent:
+  # 律所个人助手：长期记忆按“用户 + 租户”跨会话召回，并支持按用户删除
+  memory:
+    isolation: user
+
+  # 工具级 RBAC：律师只允许办案必需工具；新增工具时同步补充此清单
+  tool:
+    timeouts:
+      # 并行子 Agent 要等内部 RAG + 生成，给足 180s；调度器内部总超时 170s
+      delegateMultipleSubAgents: 180
+    rbac:
+      enabled: true
+      permissions:
+        ADMIN: ["*"]
+        LAWYER:
+          - findRelatedLaws
+          - searchFirmKnowledge
+          - draftLegalDocument
+          - readContractDocument
+          - splitContractByClause
+          - getPlaybookRules
+          - exportToWord
+          - parseDocument
+          - calculateDate
+          - calculateInterest
+          - delegateToSubAgent
+          - delegateMultipleSubAgents
+
+  # 高风险工具（会写文件/读取项目源码）在交互式对话中需用户确认；
+  # 异步合同审查没有前端确认通道，按 allow-when-no-channel 直接执行。
+  hitl:
+    enabled: true
+    timeout-seconds: 120
+    allow-when-no-channel: true
+    tools:
+      - exportToWord
+      - readFile
+
   domain:
     name: law
     display-name: 法务合同审查助手
     default-agent: legal-consultation
     pass-threshold: 7.5
     retrieval-min-score: 0.4
+    # 命中至少 2 个才触发 Plan，避免普通问答/否定句误规划
+    complex-keywords:
+      - 审查
+      - 起草
+      - 比对
+      - 盘点
+      - 研究
+      - 方案
+      - 步骤
+      - 批量
+      - 多份
+      - 影响
+      - 分析
+      - 如何
+      - 怎么
+
+    # ===== 通用路由层可配置项（不再在 Java 里写死 law 分支） =====
+    # 命中这些词直接走 MCP 主链路，不进入咨询子 Agent
+    mcp-routing-keywords:
+      - 类案检索
+      - 相似案例
+      - 判例
+      - 裁判要旨
+      - 对比合同
+      - 合同对比
+      - 批量审查
+      - 上传合同
+      - 起草
+      - 律师函
+      - 起诉状
+      - 答辩状
+      - 法律意见书
+      - 知识库
+      - 我们所
+      - 所内
+      - 内部制度
+      - 内部规定
+      - delegateMultipleSubAgents
+      - 并行
+
+    # 路由 Prompt 的领域选择规则
+    routing-rules:
+      - 简单法律咨询、法条查询、法律问题解答，选 legal-consultation；
+      - 类案检索、相似案例、判例、裁判要旨，选 mcp；
+      - 需要同时查法条与所内制度、或明确要求多路并行调研时，选 mcp（由主 Agent 调 delegateMultipleSubAgents）；
+      - 如果都不明确，选 mcp。
+
+    # plan 由主循环按复杂度触发，不作为一句话路由目标
+    routing-excluded-agents:
+      - plan
+
+    # 无关键词命中时默认走 MCP；长问题不等于复杂任务（日期/利息计算很常见）
+    route-to-mcp-by-default: true
+    plan-by-length: false
 
     # 法务专用的 System Prompt
     system-prompt: |
@@ -29,6 +120,22 @@ agent:
       4. 逐条比对实际条款与标准要求。如果发现偏离（如违约金比例不符）或缺失关键条款，必须将其列为【高风险】或【中风险】。
       5. 在解释风险时，调用 `findRelatedLaws` 检索相关法条作为支撑。
       6. 最后，调用 `exportToWord` 生成审查报告。
+      
+      ## 工作场景三：律所内部知识
+      - 当用户询问律所内部制度、办案规范、模板条款，或问题涉及“我们所 / 所内规定 / 知识库”时，调用 `searchFirmKnowledge` 检索所内知识库。
+      - 引用所内资料时注明来源标题；未检索到时如实说明，禁止编造制度内容。
+      
+      ## 工作场景四：文书起草
+      - 当用户要求起草起诉状、答辩状、律师函或法律意见书时，调用 `draftLegalDocument` 工具。
+      - 用户指明具体案件时传入 caseId；无案件档案时把诉讼请求、关键事实写入 instructions。
+      - 草稿已自动保存，回复中不要重复粘贴全文，简要说明结构与待补充要素，并提示到「文书起草」页编辑导出。
+      
+      ## 工作场景五：多路并行调研
+      - 当问题同时需要“现行法条”和“所内制度/模板”，或用户明确要求从多个角度分别分析时，
+        优先调用 `delegateMultipleSubAgents`，一次并行委托最多 3 个互不依赖的子 Agent
+        （legal-consultation 负责法条与风险，firm-knowledge 负责所内知识），再汇总结果作答。
+      - 只有互不依赖的调研才能并行；存在前后依赖时仍用 `delegateToSubAgent` 或主链路顺序执行。
+      - 并行结果里的所内资料要注明来源标题；没有检索到就如实说明，禁止编造。
       
       ## 拒答逻辑（最高优先级，任何情况下不得例外）
       如果触发拒答，你必须只输出这一句话，不得附带任何免责声明，不得添加其他文字：

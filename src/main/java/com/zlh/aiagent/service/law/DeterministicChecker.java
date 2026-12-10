@@ -146,7 +146,13 @@ public final class DeterministicChecker {
                     "合同应当约定价款支付期限；未约定将导致结算依据缺失、资金占用责任难以界定。",
                     "补充明确的付款期限、付款方式与付款节点。",
                     "合同内容 价款或者报酬 支付期限 结算方式",
-                    f -> f.hasPaymentTerm ? null : new Hit("", "未识别到付款/结算期限的约定"))
+                    f -> f.hasPaymentTerm ? null : new Hit("", "未识别到付款/结算期限的约定")),
+            new Rule("QUANT-007", "量化核对", "付款期限与比例未填列", "MEDIUM",
+                    "付款条款的关键期限或比例以空白占位而未填列的，付款节点与结算金额无法确定，易引发争议。",
+                    "补全各付款节点的工作日数与预付款/尾款比例，确保付款条件可执行、可举证。",
+                    "合同内容 价款或者报酬 支付期限 结算方式",
+                    f -> (f.paymentClausePresent && f.paymentTermBlank)
+                            ? new Hit(f.paymentClauseSnippet, "付款条款存在以空白占位的期限或比例，尚未填列") : null)
     );
 
     /** 固定规则集（只读）。 */
@@ -337,7 +343,19 @@ public final class DeterministicChecker {
         f.hasDeliveryTerm = containsAny(text, "交货期", "交付期", "交货时间", "交付时间", "供货期",
                 "发货期", "交货日期", "交付日期", "交付之日", "交货之日");
         f.hasPaymentTerm = containsAny(text, "付款期", "支付期", "付款时间", "支付时间",
-                "付款日", "结算期", "付款期限", "支付期限", "付款节点");
+                "付款日", "结算期", "付款期限", "支付期限", "付款节点",
+                // 结构化表述：有付款方式/支付节点，即使具体期限或比例待填，也不属于“未约定”
+                "付款方式", "支付方式", "支付预付款", "支付余款", "支付尾款", "验收合格后");
+        f.paymentClausePresent = containsAny(text, "预付款", "余款", "尾款", "付款方式", "支付方式");
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if ((t.contains("付款") || t.contains("支付")) && t.matches(".*[_＿]{2,}.*")) {
+                f.paymentTermBlank = true;
+                if (f.paymentClauseSnippet.isEmpty() && t.length() <= 160) {
+                    f.paymentClauseSnippet = t;
+                }
+            }
+        }
 
         // 附件
         f.mentionsAttachment = text.contains("附件");
@@ -688,8 +706,14 @@ public final class DeterministicChecker {
         public String depositClause = "";
         /** 是否约定交货/交付期限 */
         public boolean hasDeliveryTerm;
-        /** 是否约定付款/结算期限 */
+        /** 是否约定付款/结算期限（含“付款方式/验收合格后支付”等结构） */
         public boolean hasPaymentTerm;
+        /** 是否存在付款条款结构（含预付款/余款等），但关键期限或比例是否空白另看 paymentTermBlank */
+        public boolean paymentClausePresent;
+        /** 付款条款中是否存在空白占位的期限/比例（如“____个工作日内支付预付款____%”） */
+        public boolean paymentTermBlank;
+        /** 付款条款所在行（用于原文定位） */
+        public String paymentClauseSnippet = "";
         /** 正文是否提及附件 */
         public boolean mentionsAttachment;
         /** 是否有附件清单 / 编号 */
@@ -709,6 +733,8 @@ public final class DeterministicChecker {
             m.put("depositAmount", depositAmount);
             m.put("hasDeliveryTerm", hasDeliveryTerm);
             m.put("hasPaymentTerm", hasPaymentTerm);
+            m.put("paymentClausePresent", paymentClausePresent);
+            m.put("paymentTermBlank", paymentTermBlank);
             m.put("mentionsAttachment", mentionsAttachment);
             m.put("hasAttachmentList", hasAttachmentList);
             return m;

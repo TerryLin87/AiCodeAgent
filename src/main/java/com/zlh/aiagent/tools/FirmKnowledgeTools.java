@@ -8,8 +8,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -95,6 +100,119 @@ public class FirmKnowledgeTools {
             log.error("文书起草工具失败", e);
             return "文书起草失败：" + e.getMessage();
         }
+    }
+
+    @Tool("计算法律期限/日期：在基准日期上加减天数、月数、年数或工作日。"
+            + "适用于诉讼时效、上诉期、履行期、举证期限等日期推算。"
+            + "工作日按周一至周五计算，不含法定节假日，节假日顺延需人工复核。")
+    public String calculateDate(
+            @P("基准日期，格式 yyyy-MM-dd") String baseDate,
+            @P("数量，正整数") int amount,
+            @P("单位：DAY（天）/ MONTH（月）/ YEAR（年）/ WORKDAY（工作日）") String unit,
+            @P("方向：ADD（之后）/ SUB（之前），默认 ADD") String direction) {
+        LocalDate base;
+        try {
+            base = LocalDate.parse(baseDate == null ? "" : baseDate.trim());
+        } catch (DateTimeParseException e) {
+            return "日期格式错误，请使用 yyyy-MM-dd，例如 2026-12-10。";
+        }
+        if (amount <= 0 || amount > 36500) {
+            return "数量必须是 1~36500 之间的正整数。";
+        }
+        String u = unit == null ? "DAY" : unit.trim().toUpperCase(Locale.ROOT);
+        boolean sub = direction != null && "SUB".equalsIgnoreCase(direction.trim());
+
+        LocalDate result;
+        String desc;
+        switch (u) {
+            case "MONTH" -> {
+                result = sub ? base.minusMonths(amount) : base.plusMonths(amount);
+                desc = (sub ? "减 " : "加 ") + amount + " 个月";
+            }
+            case "YEAR" -> {
+                result = sub ? base.minusYears(amount) : base.plusYears(amount);
+                desc = (sub ? "减 " : "加 ") + amount + " 年";
+            }
+            case "WORKDAY" -> {
+                result = addWorkdays(base, amount, sub);
+                desc = (sub ? "往前 " : "往后 ") + amount + " 个工作日";
+            }
+            default -> {
+                result = sub ? base.minusDays(amount) : base.plusDays(amount);
+                desc = (sub ? "减 " : "加 ") + amount + " 天";
+            }
+        }
+        String weekday = switch (result.getDayOfWeek()) {
+            case MONDAY -> "星期一";
+            case TUESDAY -> "星期二";
+            case WEDNESDAY -> "星期三";
+            case THURSDAY -> "星期四";
+            case FRIDAY -> "星期五";
+            case SATURDAY -> "星期六";
+            case SUNDAY -> "星期日";
+        };
+        return "基准日期：" + base + "\n"
+                + "计算方式：" + desc + "\n"
+                + "结果日期：" + result + "（" + weekday + "）\n"
+                + ("WORKDAY".equals(u) ? "说明：工作日按周一至周五计算，未扣除法定节假日。\n" : "")
+                + "提示：涉及诉讼期间请结合《民事诉讼法》关于期间起算与顺延的规定复核。";
+    }
+
+    private LocalDate addWorkdays(LocalDate base, int amount, boolean sub) {
+        LocalDate d = base;
+        int remaining = amount;
+        int step = sub ? -1 : 1;
+        while (remaining > 0) {
+            d = d.plusDays(step);
+            DayOfWeek w = d.getDayOfWeek();
+            if (w != DayOfWeek.SATURDAY && w != DayOfWeek.SUNDAY) {
+                remaining--;
+            }
+        }
+        return d;
+    }
+
+    @Tool("计算利息或资金占用费：按本金、年利率、起止日期计算单利或复利。"
+            + "适用于借款利息、逾期付款损失、资金占用费估算；违约金是否过高、是否超过 LPR 四倍需另行判断。")
+    public String calculateInterest(
+            @P("本金（元）") double principal,
+            @P("年利率（百分数），如 3.85 表示 3.85%") double annualRatePercent,
+            @P("起始日期 yyyy-MM-dd") String startDate,
+            @P("截止日期 yyyy-MM-dd") String endDate,
+            @P("计息方式：SIMPLE（单利）/ COMPOUND（复利），默认 SIMPLE") String mode) {
+        if (principal <= 0) {
+            return "本金必须大于 0。";
+        }
+        if (annualRatePercent < 0 || annualRatePercent > 100) {
+            return "年利率应在 0~100 之间（百分数）。";
+        }
+        LocalDate start;
+        LocalDate end;
+        try {
+            start = LocalDate.parse(startDate == null ? "" : startDate.trim());
+            end = LocalDate.parse(endDate == null ? "" : endDate.trim());
+        } catch (DateTimeParseException e) {
+            return "日期格式错误，请使用 yyyy-MM-dd。";
+        }
+        long days = ChronoUnit.DAYS.between(start, end);
+        if (days <= 0) {
+            return "截止日期必须晚于起始日期。";
+        }
+        if (days > 36500) {
+            return "计息天数过长（超过 100 年），请检查日期。";
+        }
+        double rate = annualRatePercent / 100.0;
+        boolean compound = mode != null && "COMPOUND".equalsIgnoreCase(mode.trim());
+        double interest = compound
+                ? principal * (Math.pow(1 + rate / 365.0, days) - 1)
+                : principal * rate * days / 365.0;
+        double total = principal + interest;
+        return String.format(Locale.ROOT,
+                "本金：%.2f 元%n计息期间：%s 至 %s（%d 天）%n年利率：%.4f%%%n计息方式：%s%n"
+                        + "利息：%.2f 元%n本息合计：%.2f 元%n"
+                        + "说明：按 365 天/年折算；复利按日复利。是否超过司法保护上限（如 LPR 四倍）需另行判断。",
+                principal, start, end, days, annualRatePercent,
+                compound ? "复利" : "单利", interest, total);
     }
 
     private static String categoryLabel(String category) {

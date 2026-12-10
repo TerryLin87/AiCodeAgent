@@ -6,7 +6,7 @@ import com.zlh.aiagent.data.common.execeptions.ModelCircuitOpenException;
 import com.zlh.aiagent.data.common.execeptions.ModelUnavailableException;
 import com.zlh.aiagent.enums.CallType;
 import com.zlh.aiagent.model.DeepSeekModel;
-import com.zlh.aiagent.service.code.SelfEvaluationService;
+import com.zlh.aiagent.service.common.SelfEvaluationService;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;

@@ -59,6 +59,11 @@ public class AgentSession {
     private String userId;
 
     /**
+     * 租户 ID（可选，用于租户隔离与会话归属校验）
+     */
+    private String tenantId;
+
+    /**
      * 会话创建时间
      */
     private LocalDateTime createdAt;

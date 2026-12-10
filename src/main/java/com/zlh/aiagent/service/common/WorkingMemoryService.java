@@ -1,7 +1,10 @@
 package com.zlh.aiagent.service.common;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zlh.aiagent.data.common.WorkingMemory;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -33,8 +36,18 @@ public class WorkingMemoryService {
 
     //region 【A】存储结构
 
-    // 存储所有会话的工作记忆
+    /** 序列化到会话上下文里的 key；随 SessionStore 一起持久化（memory/redis 均可）。 */
+    private static final String CONTEXT_KEY = "workingMemory";
+
+    // 存储所有会话的工作记忆（进程内缓存，未命中时从会话上下文恢复）
     private final Map<String, WorkingMemory> memoryStore = new ConcurrentHashMap<>();
+
+    @Autowired
+    private SessionManager sessionManager;
+
+    @Autowired
+    @Qualifier("agentSessionObjectMapper")
+    private ObjectMapper objectMapper;
 
     //endregion
 
@@ -57,15 +70,46 @@ public class WorkingMemoryService {
                 .build();
 
         memoryStore.put(sessionId, memory);
+        persist(sessionId, memory);
         log.info("创建工作记忆: sessionId={}, goal={}", sessionId, goal);
         return memory;
     }
 
     /**
-     * 获取工作记忆
+     * 获取工作记忆；进程内缓存未命中时，从会话上下文恢复（支持重启后继续）。
      */
     public WorkingMemory get(String sessionId) {
-        return memoryStore.get(sessionId);
+        WorkingMemory memory = memoryStore.get(sessionId);
+        if (memory != null) {
+            return memory;
+        }
+        memory = restore(sessionId);
+        if (memory != null) {
+            memoryStore.put(sessionId, memory);
+        }
+        return memory;
+    }
+
+    private WorkingMemory restore(String sessionId) {
+        Object raw = sessionManager.getContext(sessionId).get(CONTEXT_KEY);
+        if (!(raw instanceof String json) || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, WorkingMemory.class);
+        } catch (Exception e) {
+            log.warn("恢复工作记忆失败: sessionId={}, {}", sessionId, e.getMessage());
+            return null;
+        }
+    }
+
+    private void persist(String sessionId, WorkingMemory memory) {
+        if (sessionId == null || memory == null) return;
+        try {
+            sessionManager.updateContext(sessionId, CONTEXT_KEY, objectMapper.writeValueAsString(memory));
+        } catch (Exception e) {
+            log.warn("持久化工作记忆失败: sessionId={}, {}", sessionId, e.getMessage());
+        }
     }
 
     //endregion
@@ -78,6 +122,7 @@ public class WorkingMemoryService {
     public WorkingMemory update(WorkingMemory memory) {
         memory.setLastUpdate(LocalDateTime.now());
         memoryStore.put(memory.getSessionId(), memory);
+        persist(memory.getSessionId(), memory);
         return memory;
     }
 
@@ -85,11 +130,12 @@ public class WorkingMemoryService {
      * 更新上下文
      */
     public WorkingMemory updateContext(String sessionId, String key, Object value) {
-        WorkingMemory memory = memoryStore.get(sessionId);
+        WorkingMemory memory = get(sessionId);
         if (memory != null) {
             memory.getContext().put(key, value);
             memory.setLastUpdate(LocalDateTime.now());
             memoryStore.put(sessionId, memory);
+            persist(sessionId, memory);
         }
         return memory;
     }
@@ -98,7 +144,7 @@ public class WorkingMemoryService {
      * 获取上下文
      */
     public Object getContext(String sessionId, String key) {
-        WorkingMemory memory = memoryStore.get(sessionId);
+        WorkingMemory memory = get(sessionId);
         if (memory != null && memory.getContext() != null) {
             return memory.getContext().get(key);
         }
@@ -114,6 +160,9 @@ public class WorkingMemoryService {
      */
     public void clear(String sessionId) {
         memoryStore.remove(sessionId);
+        if (sessionId != null) {
+            sessionManager.updateContext(sessionId, CONTEXT_KEY, "");
+        }
         log.info("清除工作记忆: sessionId={}", sessionId);
     }
 
@@ -148,7 +197,7 @@ public class WorkingMemoryService {
      * @return 工作记忆实例
      */
     public WorkingMemory getOrCreate(String sessionId, String goal) {
-        WorkingMemory existing = memoryStore.get(sessionId);
+        WorkingMemory existing = get(sessionId);
         if (existing != null) {
             return existing;
         }
@@ -178,6 +227,7 @@ public class WorkingMemoryService {
         memory.setCurrentPhase("executing");
         memory.setLastUpdate(LocalDateTime.now());
         memoryStore.put(sessionId, memory);
+        persist(sessionId, memory);
         log.info("初始化工作记忆步骤: session={}, total={}", sessionId, planSteps.size());
     }
 
@@ -194,7 +244,7 @@ public class WorkingMemoryService {
      * @return 可直接拼接到 SystemPrompt 的文本；无工作记忆时返回空串
      */
     public String renderForPrompt(String sessionId) {
-        WorkingMemory memory = memoryStore.get(sessionId);
+        WorkingMemory memory = get(sessionId);
         if (memory == null) {
             return "";
         }
@@ -245,7 +295,7 @@ public class WorkingMemoryService {
      * @return 是否成功标记（无匹配步骤时返回 false）
      */
     public boolean markStepCompletedByAction(String sessionId, String toolName, String result) {
-        WorkingMemory memory = memoryStore.get(sessionId);
+        WorkingMemory memory = get(sessionId);
         if (memory == null || memory.getSteps() == null) {
             return false;
         }
@@ -258,7 +308,33 @@ public class WorkingMemoryService {
                 memory.setCompletedSteps(memory.getCompletedSteps() + 1);
                 memory.setLastUpdate(LocalDateTime.now());
                 memoryStore.put(sessionId, memory);
+                persist(sessionId, memory);
                 log.info("工作记忆步骤完成: session={}, order={}, action={}",
+                        sessionId, step.getOrder(), toolName);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 工具失败时把对应步骤标记为 FAILED（4），供下一轮提示模型重规划。
+     */
+    public boolean markStepFailedByAction(String sessionId, String toolName, String result) {
+        WorkingMemory memory = get(sessionId);
+        if (memory == null || memory.getSteps() == null) {
+            return false;
+        }
+        for (WorkingMemory.StepRecord step : memory.getSteps()) {
+            if (toolName != null && toolName.equals(step.getAction())
+                    && step.getStatus() != 2 && step.getStatus() != 4) {
+                step.setStatus(4);
+                step.setResult(result);
+                step.setTimestamp(LocalDateTime.now());
+                memory.setLastUpdate(LocalDateTime.now());
+                memoryStore.put(sessionId, memory);
+                persist(sessionId, memory);
+                log.warn("工作记忆步骤失败: session={}, order={}, action={}",
                         sessionId, step.getOrder(), toolName);
                 return true;
             }
