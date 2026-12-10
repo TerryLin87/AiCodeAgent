@@ -2,11 +2,14 @@ package com.zlh.aiagent.service.law;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.zlh.aiagent.data.entity.law.CaseInfo;
 import com.zlh.aiagent.data.entity.law.ContractInfo;
+import com.zlh.aiagent.data.entity.law.ContractReviewProfile;
 import com.zlh.aiagent.data.entity.law.PlaybookRule;
 import com.zlh.aiagent.data.entity.law.RiskItem;
 import com.zlh.aiagent.data.law.RetrievedClause;
 import com.zlh.aiagent.enums.CallType;
+import com.zlh.aiagent.jpa.law.CaseInfoRepository;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.PlaybookRuleRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
@@ -16,6 +19,7 @@ import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.RiskReportParser;
 import com.zlh.aiagent.utils.ReviewTrace;
+import com.zlh.aiagent.utils.TenantContext;
 import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -48,6 +52,10 @@ public class ContractReviewAgentService {
     @Autowired
     private ContractInfoRepository contractInfoRepository;
 
+    /** 合同审查可选关联案件：落库时保存案件 id 与名称快照 */
+    @Autowired
+    private CaseInfoRepository caseInfoRepository;
+
     @Autowired
     private RiskItemRepository riskItemRepository;
 
@@ -71,6 +79,10 @@ public class ContractReviewAgentService {
     /** 审查单飞锁：同一合同在途时拒绝重复提交，避免重复执行三次模型调用。 */
     @Autowired
     private IdempotencyService idempotencyService;
+
+    /** 审查方案：立场与强度，决定提示词口径；为空时按中立标准审查。 */
+    @Autowired
+    private ContractReviewProfileService reviewProfileService;
 
     /** agentmcp 服务地址，取配置；默认本地 8082。 */
     @Value("${agent.contract.base-url:http://localhost:8082}")
@@ -142,6 +154,8 @@ public class ContractReviewAgentService {
             {"results":[{"ruleIndex":1,"hit":true,"originalClause":"原文片段","legalBasis":"... [ref:xxx]","suggestion":"修改建议"},{"ruleIndex":2,"hit":false,"originalClause":"","legalBasis":"","suggestion":""}]}
 
             ==================== 输入数据 ====================
+            __REVIEW_POSITION__
+
             【律所标准 Playbook 规则清单】
             __RULE_LIST__
 
@@ -174,6 +188,8 @@ public class ContractReviewAgentService {
             {"results":[{"itemIndex":1,"hit":true,"originalClause":"原文片段","legalBasis":"... [ref:xxx]","suggestion":"修改建议"},{"itemIndex":2,"hit":false,"originalClause":"","legalBasis":"","suggestion":""}]}
 
             ==================== 输入数据 ====================
+            __REVIEW_POSITION__
+
             【法定合规检查清单】
             __CHECK_LIST__
 
@@ -216,6 +232,22 @@ public class ContractReviewAgentService {
      * result 事件里带 token 与结构化风险列表，前端可以直接展示。
      */
     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
+        reviewContractWithStream(filePath, null, null, emitter);
+    }
+
+    public void reviewContractWithStream(String filePath, Long profileId, SseEmitter emitter) {
+        reviewContractWithStream(filePath, profileId, null, emitter);
+    }
+
+    public void reviewContractWithStream(String filePath, Long profileId, Long caseId,
+                                         SseEmitter emitter) {
+        reviewContractWithStream(filePath, profileId, caseId, TenantContext.current(), emitter);
+    }
+
+    public void reviewContractWithStream(String filePath, Long profileId, Long caseId, String tenantId,
+                                         SseEmitter emitter) {
+        // ThreadLocal 不会传播到 sseExecutor 线程，租户必须在请求线程取好后显式传入
+        String tenant = tenantId == null || tenantId.isBlank() ? TenantContext.DEFAULT_TENANT : tenantId;
         // 单飞：同一文件在途审查时拒绝重复提交（合同审查耗时且会重复调用三次模型）
         String reviewKey = IdempotencyService.key("contract-review", filePath);
         if (!idempotencyService.claim(reviewKey).acquired()) {
@@ -232,7 +264,7 @@ public class ContractReviewAgentService {
             sseExecutor.execute(() -> {
                 ReviewTrace.begin("合同审查", parentTraceId);
                 try {
-                ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {
+                ReviewPipelineResult result = executeReviewPipeline(filePath, profileId, caseId, tenant, (msg) -> {
                     try {
                         emitter.send(SseEmitter.event().name("progress").data(msg));
                     } catch (Exception e) {
@@ -248,6 +280,8 @@ public class ContractReviewAgentService {
                 payload.put("totalTokens", result.promptTokens + result.completionTokens);
                 // ★ 结构化风险清单：前端可直接渲染风险卡片、定位合同原文
                 payload.put("risks", result.risks);
+                payload.put("contractId", result.contractId);
+                payload.put("profileName", result.profileName);
                 // ★ 与后端追溯日志一一对应：前端可据此在后端定位本次审查的全链路
                 payload.put("traceId", ReviewTrace.current());
 
@@ -286,8 +320,38 @@ public class ContractReviewAgentService {
     // 核心公共流水线：统一编排、双轮审查、token 累加、落库、导出
     // =========================================================================================
     private ReviewPipelineResult executeReviewPipeline(String filePath, Consumer<String> progressCallback) {
+        return executeReviewPipeline(filePath, null, null, progressCallback);
+    }
+
+    private ReviewPipelineResult executeReviewPipeline(String filePath, Long profileId,
+                                                       Consumer<String> progressCallback) {
+        return executeReviewPipeline(filePath, profileId, null, progressCallback);
+    }
+
+    private ReviewPipelineResult executeReviewPipeline(String filePath, Long profileId, Long caseId,
+                                                       Consumer<String> progressCallback) {
+        return executeReviewPipeline(filePath, profileId, caseId, TenantContext.current(), progressCallback);
+    }
+
+    private ReviewPipelineResult executeReviewPipeline(String filePath, Long profileId, Long caseId,
+                                                       String tenantId, Consumer<String> progressCallback) {
         // 流水线入口对齐 traceId：若 MDC 被上游组件清空、但追溯上下文仍在，这里自愈
         MdcContext.ensure();
+        String tenant = tenantId == null || tenantId.isBlank() ? TenantContext.DEFAULT_TENANT : tenantId;
+        ContractReviewProfile profile = null;
+        if (profileId != null) {
+            profile = reviewProfileService.get(profileId);
+            if (profile == null) {
+                throw new IllegalArgumentException("审查方案不存在: " + profileId);
+            }
+        }
+        CaseInfo caseInfo = null;
+        if (caseId != null) {
+            caseInfo = caseInfoRepository.findByIdAndTenantId(caseId, tenant)
+                    .orElseThrow(() -> new IllegalArgumentException("关联案件不存在: " + caseId));
+        }
+        String positionBlock = reviewProfileService.buildPositionBlock(profile);
+        String positionLabel = reviewProfileService.labelOf(profile);
         // 0. token 累加器：整条流水线共用，三次大模型调用都往里累加
         int[] tokenAcc = new int[]{0, 0};
         // 未判定规则提示：覆盖度补判后仍未返回的规则，会在结论段留痕，不静默当作“无风险”
@@ -364,6 +428,7 @@ public class ContractReviewAgentService {
             // 规则驱动：逐条规则判定，条数与等级由规则库决定，模型只负责抽取原文与措辞
             String ruleList = PlaybookRuleReviewer.renderRuleList(playbookRules);
             String ruleDrivenPrompt = RULE_DRIVEN_PROMPT_TEMPLATE
+                    .replace("__REVIEW_POSITION__", positionBlock)
                     .replace("__RULE_LIST__", ruleList)
                     .replace("__LAW_REF__", lawRefBlock)
                     .replace("__CONTRACT_TEXT__", clausesText.toString());
@@ -382,7 +447,7 @@ public class ContractReviewAgentService {
                 if (!missing.isEmpty()) {
                     log.warn("[规则驱动审查] 首轮模型漏返回 {} 条规则，触发覆盖度补判", missing.size());
                     List<PlaybookRuleReviewer.Judgement> extra =
-                            retryMissingRules(missing, lawRefBlock, clausesText.toString(), tokenAcc);
+                            retryMissingRules(missing, lawRefBlock, clausesText.toString(), positionBlock, tokenAcc);
                     judgements.addAll(extra);
                     // 二次补判后仍缺的：记为“未判定”，留痕，不静默当成“无风险”
                     List<PlaybookRule> stillMissing = PlaybookRuleReviewer.findMissing(playbookRules, judgements);
@@ -415,7 +480,7 @@ public class ContractReviewAgentService {
         } else {
             // 未配置结构化规则：退回 MCP 文本 + 自由文本审查（保留原有能力）
             PlaybookRoundResult legacy =
-                    legacyPlaybookRound(playbookText, lawRefBlock, clausesText.toString(), tokenAcc);
+                    legacyPlaybookRound(playbookText, lawRefBlock, clausesText.toString(), positionBlock, tokenAcc);
             playbookRisks = legacy.risksMarkdown;
             playbookRiskItems = legacy.riskItems;
         }
@@ -428,6 +493,7 @@ public class ContractReviewAgentService {
         progressCallback.accept("第二轮审查：法定合规逐条校验...");
         long tRound2 = ReviewTrace.mark();
         String compliancePrompt = COMPLIANCE_PROMPT_TEMPLATE
+                .replace("__REVIEW_POSITION__", positionBlock)
                 .replace("__CHECK_LIST__", ComplianceChecker.renderCheckList(checkItems))
                 .replace("__LAW_REF__", groupedLawRef)
                 .replace("__CONTRACT_TEXT__", clausesText.toString());
@@ -449,7 +515,7 @@ public class ContractReviewAgentService {
             if (!missingItems.isEmpty()) {
                 log.warn("[法条合规轮] 首轮模型漏返回 {} 条检查项，触发覆盖度补判", missingItems.size());
                 List<ComplianceChecker.Judgement> extra =
-                        retryMissingCompliance(missingItems, groupedLawRef, clausesText.toString(), tokenAcc);
+                        retryMissingCompliance(missingItems, groupedLawRef, clausesText.toString(), positionBlock, tokenAcc);
                 compJudgements.addAll(extra);
             }
             complianceRisks = ComplianceChecker.toMarkdown(compJudgements);
@@ -506,7 +572,8 @@ public class ContractReviewAgentService {
         // 第三轮：代码判定结果轮内天然无重复，仅需与前面两轮做跨轮去重
         String deterministicNorm = dedupeRiskBlocks(deterministicRisks, DETERMINISTIC_PREFIX, seenTitles);
 
-        String reviewContent = formatFinalReport(playbookNorm, complianceValid, deterministicNorm, undeterminedNote);
+        String reviewContent = formatFinalReport(playbookNorm, complianceValid, deterministicNorm,
+                undeterminedNote, positionLabel);
 
         // ★ 结构化风险：第一轮全部保留；第二轮仅保留通过硬校验（有本地法条依据）的合规项
         List<RiskItem> risks = new ArrayList<>(playbookRiskItems);
@@ -537,7 +604,8 @@ public class ContractReviewAgentService {
         String fileName = baseName + "_审查报告_" + timestamp + ".docx";
 
         // 落库（内部有第三次 doChat，会继续累加到 tokenAcc）
-        ContractInfo info = extractAndSaveContractInfo(filePath, contractText, fileName, tokenAcc, playbookVersion);
+        ContractInfo info = extractAndSaveContractInfo(filePath, contractText, fileName, tokenAcc,
+                playbookVersion, profile, caseInfo, tenant);
         saveRiskItems(info, filePath, risks);
 
         // 4. 导出 Word
@@ -551,7 +619,9 @@ public class ContractReviewAgentService {
                 "refCount", countRefIds(risks), "file", fileName);
         ReviewTrace.span("落库·导出", tPersist, "riskItems", risks.size(), "file", fileName);
 
-        return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1], risks);
+        return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1], risks,
+                info == null ? null : info.getId(),
+                profile == null ? positionLabel : profile.getName());
     }
 
     /** 追溯辅助：把检索结果里的 sourceId 拼成一段引用标识串（限长，避免日志过大）。 */
@@ -639,10 +709,11 @@ public class ContractReviewAgentService {
      */
     private List<PlaybookRuleReviewer.Judgement> retryMissingRules(List<PlaybookRule> missing,
                                                                    String lawRefBlock, String contractClauses,
-                                                                   int[] tokenAcc) {
+                                                                   String positionBlock, int[] tokenAcc) {
         try {
             String ruleList = PlaybookRuleReviewer.renderRuleList(missing);
             String prompt = RULE_DRIVEN_PROMPT_TEMPLATE
+                    .replace("__REVIEW_POSITION__", positionBlock)
                     .replace("__RULE_LIST__", ruleList)
                     .replace("__LAW_REF__", lawRefBlock)
                     .replace("__CONTRACT_TEXT__", contractClauses);
@@ -666,7 +737,8 @@ public class ContractReviewAgentService {
      * 兼容路径：未配置结构化规则时，用 MCP 文本 + 自由文本 prompt 完成第一轮审查。
      */
     private PlaybookRoundResult legacyPlaybookRound(String playbookText, String lawRefBlock,
-                                                    String contractClauses, int[] tokenAcc) {
+                                                    String contractClauses, String positionBlock,
+                                                    int[] tokenAcc) {
         String playbookPromptTemplate = """
             你是一个严苛的律所法务审查专家。
             请严格比对【律所标准 Playbook】和【当前待审合同】，找出所有偏离。
@@ -680,6 +752,8 @@ public class ContractReviewAgentService {
             - **修改建议**：...
             
             ==================== 输入数据 ====================
+            __REVIEW_POSITION__
+
             【参考法条清单】
             __LAW_REF__
 
@@ -690,6 +764,7 @@ public class ContractReviewAgentService {
             __CONTRACT_TEXT__
             """;
         String playbookPrompt = playbookPromptTemplate
+                .replace("__REVIEW_POSITION__", positionBlock)
                 .replace("__PLAYBOOK_TEXT__", playbookText)
                 .replace("__LAW_REF__", lawRefBlock)
                 .replace("__CONTRACT_TEXT__", contractClauses);
@@ -723,12 +798,14 @@ public class ContractReviewAgentService {
      * 入参均需为已 normalize、且合规部分已通过 {@link #filterBlocksWithRef} 过滤的文本。</p>
      */
     private String formatFinalReport(String playbookRisks, String complianceRisks,
-                                     String deterministicRisks, String undeterminedNote) {
+                                     String deterministicRisks, String undeterminedNote,
+                                     String positionLabel) {
         int playbookCount = countBlocks(playbookRisks, "#### 风险点：");
         int complianceCount = countBlocks(complianceRisks, "#### " + COMPLIANCE_PREFIX + "：");
         int deterministicCount = countBlocks(deterministicRisks, "#### " + DETERMINISTIC_PREFIX + "：");
 
         StringBuilder sb = new StringBuilder();
+        sb.append("审查立场：").append(positionLabel == null ? "中立 · 标准审查" : positionLabel).append("\n\n");
         sb.append("## 一、审查结论\n\n");
         sb.append("经审查，系统共发现 **").append(playbookCount + complianceCount + deterministicCount)
                 .append("** 项风险：")
@@ -936,9 +1013,10 @@ public class ContractReviewAgentService {
      */
     private List<ComplianceChecker.Judgement> retryMissingCompliance(
             List<ComplianceChecker.CheckItem> missing, String groupedLawRef,
-            String contractClauses, int[] tokenAcc) {
+            String contractClauses, String positionBlock, int[] tokenAcc) {
         try {
             String prompt = COMPLIANCE_PROMPT_TEMPLATE
+                    .replace("__REVIEW_POSITION__", positionBlock)
                     .replace("__CHECK_LIST__", ComplianceChecker.renderCheckList(missing))
                     .replace("__LAW_REF__", groupedLawRef)
                     .replace("__CONTRACT_TEXT__", contractClauses);
@@ -1122,7 +1200,9 @@ public class ContractReviewAgentService {
      * @return 落库后的 ContractInfo（含自增 id，供风险项关联）；失败返回 null
      */
     private ContractInfo extractAndSaveContractInfo(String filePath, String contractText, String reportFileName,
-                                                    int[] tokenAcc, String playbookVersion) {
+                                                    int[] tokenAcc, String playbookVersion,
+                                                    ContractReviewProfile profile, CaseInfo caseInfo,
+                                                    String tenantId) {
         try {
             String promptTemplate = """
                 请从以下合同文本中提取核心商业要素。严格输出纯 JSON，不要输出任何解释或 Markdown 标记。
@@ -1151,6 +1231,7 @@ public class ContractReviewAgentService {
             JSONObject json = JSON.parseObject(jsonStr);
 
             ContractInfo info = new ContractInfo();
+            info.setTenantId(tenantId);
             info.setFilePath(filePath);
             info.setPartyA(json.getString("partyA"));
             info.setPartyB(json.getString("partyB"));
@@ -1167,6 +1248,20 @@ public class ContractReviewAgentService {
 
             info.setReportFileName(reportFileName);
             info.setPlaybookVersion(playbookVersion);
+            info.setOriginalFileName(originalFileName(filePath));
+            if (caseInfo != null) {
+                info.setCaseId(caseInfo.getId());
+                info.setCaseName(caseInfo.getCaseName());
+            }
+            if (profile != null) {
+                info.setReviewProfileId(profile.getId());
+                info.setReviewProfileName(profile.getName());
+                info.setReviewStance(profile.getStance());
+                info.setReviewStrictness(profile.getStrictness());
+            } else {
+                info.setReviewStance("NEUTRAL");
+                info.setReviewStrictness("STANDARD");
+            }
 
             ContractInfo saved = contractInfoRepository.save(info);
             log.info("成功提取并保存合同要素：甲方={}, 金额={}, tokens(in/out/total)={}/{}/{}",
@@ -1177,6 +1272,21 @@ public class ContractReviewAgentService {
             log.error("提取合同要素失败，不影响主流程", e);
             return null;
         }
+    }
+
+    /**
+     * agentmcp 存储名为“8位随机前缀_原始文件名”，这里还原原始文件名用于版本归组。
+     */
+    private static String originalFileName(String filePath) {
+        if (filePath == null) {
+            return null;
+        }
+        String name = filePath;
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        return name.replaceFirst("^[A-Za-z0-9]{8}_", "");
     }
 
     /**
@@ -1193,6 +1303,7 @@ public class ContractReviewAgentService {
             java.time.LocalDateTime now = java.time.LocalDateTime.now();
             for (RiskItem r : risks) {
                 r.setContractId(info.getId());
+                r.setTenantId(info.getTenantId());
                 r.setFilePath(filePath);
                 r.setCreateTime(now);
                 // 新检出的风险一律进入待复核，交给律师做采纳/忽略处置
@@ -1239,13 +1350,18 @@ public class ContractReviewAgentService {
         final int promptTokens;
         final int completionTokens;
         final List<RiskItem> risks;
+        final Long contractId;
+        final String profileName;
 
-        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens, List<RiskItem> risks) {
+        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens,
+                             List<RiskItem> risks, Long contractId, String profileName) {
             this.fileName = fileName;
             this.content = content;
             this.promptTokens = promptTokens;
             this.completionTokens = completionTokens;
             this.risks = risks;
+            this.contractId = contractId;
+            this.profileName = profileName;
         }
     }
 }

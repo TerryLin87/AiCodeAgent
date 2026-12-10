@@ -1,6 +1,8 @@
 package com.zlh.aiagent.controller.law;
 
+import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.service.law.ContractReviewAgentService;
+import com.zlh.aiagent.utils.TenantContext;
 import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,11 +27,18 @@ public class ContractFileController {
     @Autowired
     private ContractReviewAgentService contractReviewAgentService;
 
+    @Autowired
+    private ContractInfoRepository contractInfoRepository;
+
     private final RestTemplate restTemplate = buildRestTemplate();
 
     /** agentmcp 服务地址，取配置；默认本地 8082。 */
     @Value("${agent.contract.base-url:http://localhost:8082}")
     private String agentMcpBaseUrl;
+
+    /** SSE 审查超时；单次审查约 200s，留足余量避免连接被提前掐断。 */
+    @Value("${agent.contract.review-timeout-ms:600000}")
+    private long reviewTimeoutMs;
 
     private static RestTemplate buildRestTemplate() {
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
@@ -114,6 +123,9 @@ public class ContractFileController {
         if (fileName == null || fileName.isBlank()) {
             return ResponseEntity.badRequest().build();
         }
+        if (!contractInfoRepository.existsByReportFileNameAndTenantId(fileName, TenantContext.current())) {
+            return ResponseEntity.notFound().build();
+        }
         try {
             // {fileName} 占位符替换，比 {1} 更直观
             ResponseEntity<byte[]> resp = restTemplate.getForEntity(
@@ -147,6 +159,10 @@ public class ContractFileController {
         if (filePath == null || filePath.isBlank()) {
             return Map.of("success", false, "message", "filePath 不能为空");
         }
+        // 只允许读取本租户已审查合同的原文，防止凭 storedName 跨租户读取
+        if (!contractInfoRepository.existsByFilePathAndTenantId(filePath, TenantContext.current())) {
+            return Map.of("success", false, "message", "合同不存在");
+        }
         try {
             String content = restTemplate.postForObject(
                     agentMcpBaseUrl + "/api/contract/read",
@@ -168,7 +184,9 @@ public class ContractFileController {
      * 直接传给 ContractReviewAgentService，由它内部拼报告名并落库。</p>
      */
     @GetMapping(value = "/review-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter reviewStream(@RequestParam String filePath) {
+    public SseEmitter reviewStream(@RequestParam String filePath,
+                                   @RequestParam(required = false) Long profileId,
+                                   @RequestParam(required = false) Long caseId) {
         if (filePath == null || filePath.isBlank()) {
             SseEmitter emitter = new SseEmitter(0L);
             try {
@@ -177,8 +195,10 @@ public class ContractFileController {
             } catch (Exception ignore) {}
             return emitter;
         }
-        SseEmitter emitter = new SseEmitter(300_000L);
-        contractReviewAgentService.reviewContractWithStream(filePath, emitter);
+        SseEmitter emitter = new SseEmitter(reviewTimeoutMs);
+        // 异步线程拿不到 ThreadLocal，租户在请求线程取好后显式传入
+        contractReviewAgentService.reviewContractWithStream(
+                filePath, profileId, caseId, TenantContext.current(), emitter);
         return emitter;
     }
 }

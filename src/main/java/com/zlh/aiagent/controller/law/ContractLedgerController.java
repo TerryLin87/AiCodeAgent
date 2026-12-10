@@ -1,10 +1,13 @@
 package com.zlh.aiagent.controller.law;
 
+import com.zlh.aiagent.data.entity.law.CaseInfo;
 import com.zlh.aiagent.data.entity.law.ContractInfo;
 import com.zlh.aiagent.data.entity.law.RiskItem;
+import com.zlh.aiagent.jpa.law.CaseInfoRepository;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
 import com.zlh.aiagent.service.law.RiskReviewService;
+import com.zlh.aiagent.utils.TenantContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -38,6 +41,45 @@ public class ContractLedgerController {
     @Autowired
     private RiskReviewService riskReviewService;
 
+    @Autowired
+    private CaseInfoRepository caseRepository;
+
+    /**
+     * 审查记录与案件绑定/解绑：caseId 为空表示解绑。
+     * 保存案件名称快照，案件改名后台账仍展示审查当时的名称。
+     */
+    @PutMapping("/{id}/case")
+    public Map<String, Object> bindCase(@PathVariable Long id,
+                                        @RequestBody(required = false) Map<String, Object> body) {
+        String tenant = TenantContext.current();
+        ContractInfo info = repo.findByIdAndTenantId(id, tenant).orElse(null);
+        if (info == null) {
+            return Map.of("success", false, "message", "审查记录不存在: " + id);
+        }
+        Object raw = body == null ? null : body.get("caseId");
+        String text = raw == null ? "" : String.valueOf(raw).trim();
+        if (text.isEmpty() || "null".equalsIgnoreCase(text)) {
+            info.setCaseId(null);
+            info.setCaseName(null);
+            repo.save(info);
+            return Map.of("success", true);
+        }
+        Long caseId;
+        try {
+            caseId = Long.valueOf(text);
+        } catch (NumberFormatException e) {
+            return Map.of("success", false, "message", "案件 id 非法: " + text);
+        }
+        CaseInfo caseInfo = caseRepository.findByIdAndTenantId(caseId, tenant).orElse(null);
+        if (caseInfo == null) {
+            return Map.of("success", false, "message", "案件不存在: " + caseId);
+        }
+        info.setCaseId(caseInfo.getId());
+        info.setCaseName(caseInfo.getCaseName());
+        repo.save(info);
+        return Map.of("success", true);
+    }
+
     /**
      * 某次审查的结构化风险清单（高→中→低）。
      *
@@ -48,6 +90,9 @@ public class ContractLedgerController {
     @GetMapping("/{id}/risks")
     public Map<String, Object> risks(@PathVariable Long id,
                                      @RequestParam(required = false) String status) {
+        if (repo.findByIdAndTenantId(id, TenantContext.current()).isEmpty()) {
+            return Map.of("success", false, "message", "审查记录不存在: " + id);
+        }
         List<RiskItem> all = riskItemRepository.findByContractIdOrdered(id);
         List<RiskItem> list = all;
         if (status != null && !status.isBlank()) {
@@ -83,6 +128,17 @@ public class ContractLedgerController {
     }
 
     /**
+     * 审查质量统计：基于律师复核反馈计算误报率、准确率与复核覆盖率。
+     *
+     * <p>误报只统计“忽略并标记误报”的项；未标记误报的忽略视为业务可接受。
+     * 该口径用于评估 AI 检出质量，不替代人工判断。</p>
+     */
+    @GetMapping("/review-quality")
+    public Map<String, Object> reviewQuality() {
+        return riskReviewService.qualityStats();
+    }
+
+    /**
      * 单条风险复核：采纳 / 忽略 / 重新打回待复核。
      *
      * <p>请求体：{@code {"status":"ACCEPTED|IGNORED|PENDING", "reviewer":"张三", "comment":"..."}}。
@@ -90,11 +146,12 @@ public class ContractLedgerController {
      */
     @PutMapping("/risks/{riskId}/review")
     public Map<String, Object> reviewRisk(@PathVariable Long riskId,
-                                          @RequestBody(required = false) Map<String, String> body) {
-        Map<String, String> req = body == null ? Map.of() : body;
+                                          @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> req = body == null ? Map.of() : body;
         try {
             RiskItem updated = riskReviewService.review(
-                    riskId, req.get("status"), req.get("reviewer"), req.get("comment"));
+                    riskId, asText(req.get("status")), asText(req.get("reviewer")),
+                    asText(req.get("comment")), parseBoolean(req.get("falsePositive")));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("success", true);
             m.put("risk", updated);
@@ -117,10 +174,13 @@ public class ContractLedgerController {
                                                 @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> req = body == null ? Map.of() : body;
         try {
+            if (repo.findByIdAndTenantId(id, TenantContext.current()).isEmpty()) {
+                return Map.of("success", false, "message", "审查记录不存在: " + id);
+            }
             List<Long> ids = parseRiskIds(req.get("riskIds"));
             List<RiskItem> updated = riskReviewService.reviewBatch(
                     id, ids, asText(req.get("status")), asText(req.get("reviewer")),
-                    asText(req.get("comment")));
+                    asText(req.get("comment")), parseBoolean(req.get("falsePositive")));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("success", true);
             m.put("count", updated.size());
@@ -140,7 +200,7 @@ public class ContractLedgerController {
      */
     @GetMapping("/{id}/report")
     public Map<String, Object> structuredReport(@PathVariable Long id) {
-        ContractInfo info = repo.findById(id).orElse(null);
+        ContractInfo info = repo.findByIdAndTenantId(id, TenantContext.current()).orElse(null);
         if (info == null) {
             return Map.of("success", false, "message", "审查记录不存在: " + id);
         }
@@ -196,25 +256,12 @@ public class ContractLedgerController {
         };
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(dir, safeSortBy));
 
-        // 2. 选查询方法
-        Page<ContractInfo> p;
-        boolean hasAmountOrTime = (minAmount != null || startTime != null || endTime != null);
-        if (hasAmountOrTime) {
-            // 多条件组合（partyA / partyB 可以为 null）
-            p = repo.searchContractsPaged(
-                    blankToNull(partyA), blankToNull(partyB),
-                    minAmount, startTime, endTime, pageable);
-        } else if (partyA != null && !partyA.isBlank()) {
-            p = repo.findByPartyAContaining(partyA, pageable);
-        } else if (partyB != null && !partyB.isBlank()) {
-            p = repo.findByPartyBContaining(partyB, pageable);
-        } else if (jurisdiction != null && !jurisdiction.isBlank()) {
-            p = repo.findByJurisdictionContaining(jurisdiction, pageable);
-        } else if (penaltyRate != null && !penaltyRate.isBlank()) {
-            p = repo.findByPenaltyRateContaining(penaltyRate, pageable);
-        } else {
-            p = repo.findAll(pageable);
-        }
+        // 2. 统一走租户隔离的组合查询
+        Page<ContractInfo> p = repo.searchLedger(
+                TenantContext.current(),
+                blankToNull(partyA), blankToNull(partyB),
+                blankToNull(jurisdiction), blankToNull(penaltyRate),
+                minAmount, startTime, endTime, pageable);
 
         // 3. 组装返回
         Map<String, Object> result = new HashMap<>();
@@ -230,21 +277,24 @@ public class ContractLedgerController {
 
     @GetMapping("/ledger/{id}")
     public Object detail(@PathVariable Long id) {
-        return repo.findById(id).orElse(null);
+        return repo.findByIdAndTenantId(id, TenantContext.current()).orElse(null);
     }
 
     @GetMapping("/stats")
     public Map<String, Object> stats() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime monthStart = now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
+        String tenant = TenantContext.current();
 
-        long total = repo.count();
-        long thisMonth = repo.countByReviewTimeBetween(monthStart, now);
-        BigDecimal monthAmount = repo.sumContractAmountByReviewTimeBetween(monthStart, now);
+        long total = repo.countByTenantId(tenant);
+        long thisMonth = repo.countByTenantIdAndReviewTimeBetween(tenant, monthStart, now);
+        BigDecimal monthAmount = repo
+                .sumContractAmountByTenantIdAndReviewTimeBetween(tenant, monthStart, now);
 
         // ★ 新增 token 统计
-        Long monthTokens = repo.sumTotalTokensByReviewTimeBetween(monthStart, now);
-        List<Object[]> promptCompletion = repo.sumPromptAndCompletionTokens(monthStart, now);
+        Long monthTokens = repo.sumTotalTokensByTenantIdAndReviewTimeBetween(tenant, monthStart, now);
+        List<Object[]> promptCompletion = repo
+                .sumPromptAndCompletionTokensByTenantId(tenant, monthStart, now);
         long monthPrompt = 0L;
         long monthCompletion = 0L;
 
@@ -277,7 +327,7 @@ public class ContractLedgerController {
         LocalDateTime start = startTime != null ? startTime : now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
         LocalDateTime end = endTime != null ? endTime : now;
 
-        List<Object[]> byParty = repo.sumTokensByPartyA(start, end);
+        List<Object[]> byParty = repo.sumTokensByPartyAByTenantId(TenantContext.current(), start, end);
         List<Map<String, Object>> partyList = byParty.stream().map(row -> {
             Map<String, Object> item = new HashMap<>();
             item.put("partyA", row[0]);
@@ -324,5 +374,20 @@ public class ContractLedgerController {
 
     private static String asText(Object o) {
         return o == null ? null : String.valueOf(o);
+    }
+
+    /** 容忍 true/false、1/0、字符串混传；无法识别时按 false 处理。 */
+    private static Boolean parseBoolean(Object o) {
+        if (o == null) {
+            return null;
+        }
+        if (o instanceof Boolean b) {
+            return b;
+        }
+        String s = String.valueOf(o).trim();
+        if (s.isEmpty()) {
+            return null;
+        }
+        return "true".equalsIgnoreCase(s) || "1".equals(s);
     }
 }

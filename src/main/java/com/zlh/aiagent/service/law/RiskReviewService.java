@@ -4,6 +4,7 @@ import com.zlh.aiagent.data.entity.law.ContractInfo;
 import com.zlh.aiagent.data.entity.law.RiskItem;
 import com.zlh.aiagent.jpa.law.ContractInfoRepository;
 import com.zlh.aiagent.jpa.law.RiskItemRepository;
+import com.zlh.aiagent.utils.TenantContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -53,13 +54,19 @@ public class RiskReviewService {
      * @throws NoSuchElementException   风险项不存在
      */
     public RiskItem review(Long riskId, String status, String reviewer, String comment) {
+        return review(riskId, status, reviewer, comment, null);
+    }
+
+    public RiskItem review(Long riskId, String status, String reviewer, String comment,
+                           Boolean falsePositive) {
         if (riskId == null) {
             throw new IllegalArgumentException("riskId 不能为空");
         }
         String normalized = normalizeStatus(status);
         RiskItem item = riskItemRepository.findById(riskId)
                 .orElseThrow(() -> new NoSuchElementException("风险项不存在: " + riskId));
-        apply(item, normalized, reviewer, comment);
+        ensureTenant(item);
+        apply(item, normalized, reviewer, comment, falsePositive);
         riskItemRepository.save(item);
         log.info("[风险复核] riskId={}, contractId={}, status={}, reviewer={}",
                 riskId, item.getContractId(), normalized, item.getReviewer());
@@ -74,6 +81,12 @@ public class RiskReviewService {
      */
     public List<RiskItem> reviewBatch(Long contractId, List<Long> riskIds,
                                       String status, String reviewer, String comment) {
+        return reviewBatch(contractId, riskIds, status, reviewer, comment, null);
+    }
+
+    public List<RiskItem> reviewBatch(Long contractId, List<Long> riskIds,
+                                      String status, String reviewer, String comment,
+                                      Boolean falsePositive) {
         if (contractId == null) {
             throw new IllegalArgumentException("contractId 不能为空");
         }
@@ -87,6 +100,7 @@ public class RiskReviewService {
             throw new NoSuchElementException("存在无效的风险项 id");
         }
         for (RiskItem item : items) {
+            ensureTenant(item);
             if (!Objects.equals(item.getContractId(), contractId)) {
                 throw new IllegalArgumentException(
                         "风险项不属于该审查记录: riskId=" + item.getId()
@@ -94,7 +108,7 @@ public class RiskReviewService {
             }
         }
         for (RiskItem item : items) {
-            apply(item, normalized, reviewer, comment);
+            apply(item, normalized, reviewer, comment, falsePositive);
         }
         riskItemRepository.saveAll(items);
         log.info("[风险复核·批量] contractId={}, status={}, count={}, reviewer={}",
@@ -139,8 +153,10 @@ public class RiskReviewService {
         int safeSize = Math.min(Math.max(1, size), 100);
         String level = (riskLevel == null || riskLevel.isBlank())
                 ? null : riskLevel.trim().toUpperCase(Locale.ROOT);
+        String tenant = TenantContext.current();
 
-        Page<RiskItem> p = riskItemRepository.findPendingInbox(level, PageRequest.of(safePage, safeSize));
+        Page<RiskItem> p = riskItemRepository.findPendingInbox(
+                tenant, level, PageRequest.of(safePage, safeSize));
 
         // 批量补齐合同摘要，避免 N+1 查询
         Set<Long> contractIds = p.getContent().stream()
@@ -183,11 +199,12 @@ public class RiskReviewService {
 
     /** 待复核总量与分级统计（收件箱角标 / 首页看板用）。 */
     public Map<String, Object> pendingStats() {
+        String tenant = TenantContext.current();
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("total", riskItemRepository.countPending(null));
-        m.put("high", riskItemRepository.countPending("HIGH"));
-        m.put("medium", riskItemRepository.countPending("MEDIUM"));
-        m.put("low", riskItemRepository.countPending("LOW"));
+        m.put("total", riskItemRepository.countPending(tenant, null));
+        m.put("high", riskItemRepository.countPending(tenant, "HIGH"));
+        m.put("medium", riskItemRepository.countPending(tenant, "MEDIUM"));
+        m.put("low", riskItemRepository.countPending(tenant, "LOW"));
         return m;
     }
 
@@ -212,7 +229,89 @@ public class RiskReviewService {
         return s;
     }
 
-    private void apply(RiskItem item, String status, String reviewer, String comment) {
+    /**
+     * 审查质量统计：以律师复核反馈为基准，计算误报率与复核准确率。
+     *
+     * <p>口径：只有标记为误报的忽略才计入误报；未标记误报的忽略视为“风险存在但
+     * 业务上可接受”，仍属于 AI 检出的真实风险。这样不会把业务妥协误算成模型错误。</p>
+     */
+    public Map<String, Object> qualityStats() {
+        String tenant = TenantContext.current();
+        long total = riskItemRepository.countByTenantId(tenant);
+        long pending = riskItemRepository.countAllPending(tenant);
+        long accepted = riskItemRepository.countByTenantIdAndReviewStatus(tenant, RiskItem.STATUS_ACCEPTED);
+        long ignored = riskItemRepository.countByTenantIdAndReviewStatus(tenant, RiskItem.STATUS_IGNORED);
+        long falsePositive = riskItemRepository.countFalsePositiveByTenantId(tenant);
+        long ignoredBusiness = Math.max(0, ignored - falsePositive);
+        long reviewed = accepted + ignored;
+        long truePositive = accepted + ignoredBusiness;
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("total", total);
+        m.put("pending", pending);
+        m.put("reviewed", reviewed);
+        m.put("accepted", accepted);
+        m.put("ignored", ignored);
+        m.put("ignoredBusiness", ignoredBusiness);
+        m.put("falsePositive", falsePositive);
+        m.put("truePositive", truePositive);
+        m.put("reviewCoveragePercent", percent(reviewed, total));
+        m.put("precisionPercent", percent(truePositive, reviewed));
+        m.put("falsePositiveRatePercent", percent(falsePositive, reviewed));
+        m.put("byLevel", qualityByLevel(tenant));
+        m.put("definition", "误报率=标记误报/已复核；准确率=(已采纳+业务可接受)/已复核；覆盖率=已复核/全部风险");
+        return m;
+    }
+
+    private List<Map<String, Object>> qualityByLevel(String tenant) {
+        Map<String, Object[]> rows = new LinkedHashMap<>();
+        for (Object[] row : riskItemRepository.qualityByLevel(tenant)) {
+            String level = row[0] == null ? "UNKNOWN" : String.valueOf(row[0]);
+            rows.put(level, row);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String level : List.of("HIGH", "MEDIUM", "LOW", "UNKNOWN")) {
+            Object[] row = rows.get(level);
+            long total = row == null ? 0 : number(row[1]);
+            long accepted = row == null ? 0 : number(row[2]);
+            long ignored = row == null ? 0 : number(row[3]);
+            long fp = row == null ? 0 : number(row[4]);
+            long reviewed = accepted + ignored;
+            long truePositive = accepted + Math.max(0, ignored - fp);
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("level", level);
+            item.put("total", total);
+            item.put("reviewed", reviewed);
+            item.put("accepted", accepted);
+            item.put("ignored", ignored);
+            item.put("falsePositive", fp);
+            item.put("precisionPercent", percent(truePositive, reviewed));
+            item.put("falsePositiveRatePercent", percent(fp, reviewed));
+            out.add(item);
+        }
+        return out;
+    }
+
+    private static long number(Object o) {
+        return o == null ? 0L : ((Number) o).longValue();
+    }
+
+    private static double percent(long numerator, long denominator) {
+        if (denominator <= 0) {
+            return 0.0;
+        }
+        return Math.round(numerator * 1000.0 / denominator) / 10.0;
+    }
+
+    private void ensureTenant(RiskItem item) {
+        if (!TenantContext.current().equals(item.getTenantId())) {
+            throw new NoSuchElementException("风险项不存在: " + item.getId());
+        }
+    }
+
+    private void apply(RiskItem item, String status, String reviewer, String comment,
+                       Boolean falsePositive) {
         String normalizedReviewer = normalizeReviewer(reviewer);
         if (!RiskItem.STATUS_PENDING.equals(status) && normalizedReviewer == null) {
             // 律所审计要求：采纳/忽略必须可追溯到人
@@ -222,6 +321,8 @@ public class RiskReviewService {
         item.setReviewer(normalizedReviewer);
         item.setReviewComment(trimToNull(comment));
         item.setReviewTime(RiskItem.STATUS_PENDING.equals(status) ? null : LocalDateTime.now());
+        item.setFalsePositive(RiskItem.STATUS_IGNORED.equals(status)
+                && Boolean.TRUE.equals(falsePositive));
     }
 
     private static String normalizeReviewer(String reviewer) {

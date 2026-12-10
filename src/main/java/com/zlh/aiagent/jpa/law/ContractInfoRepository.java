@@ -18,8 +18,27 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
 
     // ==================== 1. 基础查询 ====================
 
+    Optional<ContractInfo> findByIdAndTenantId(Long id, String tenantId);
+
+    boolean existsByFilePathAndTenantId(String filePath, String tenantId);
+
+    boolean existsByReportFileNameAndTenantId(String reportFileName, String tenantId);
+
     /** 按文件名查询（同一份合同多次审查会产生多条记录，按时间倒序） */
     List<ContractInfo> findByFilePathOrderByReviewTimeDesc(String filePath);
+
+    List<ContractInfo> findByFilePathAndTenantIdOrderByReviewTimeDescIdDesc(String filePath, String tenantId);
+
+    /** 按原始文件名查询全部历史版本（忽略 agentmcp 的随机前缀） */
+    List<ContractInfo> findByOriginalFileNameOrderByReviewTimeDesc(String originalFileName);
+
+    List<ContractInfo> findByOriginalFileNameAndTenantIdOrderByReviewTimeDescIdDesc(
+            String originalFileName, String tenantId);
+
+    /** 某案件下已关联的审查记录（最新在前） */
+    List<ContractInfo> findByCaseIdOrderByReviewTimeDescIdDesc(Long caseId);
+
+    List<ContractInfo> findByCaseIdAndTenantIdOrderByReviewTimeDescIdDesc(Long caseId, String tenantId);
 
     /** 按甲方名称查询（支持模糊匹配，比如搜“科技”能搜出“某某科技有限公司”） */
     List<ContractInfo> findByPartyAContaining(String partyA);
@@ -44,12 +63,22 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
 
     // ==================== 2. 统计分析（用于演示“数字化管理”） ====================
 
+    long countByTenantId(String tenantId);
+
     /** 统计某段时间内审查的合同总数量 */
     long countByReviewTimeBetween(LocalDateTime start, LocalDateTime end);
+
+    long countByTenantIdAndReviewTimeBetween(String tenantId, LocalDateTime start, LocalDateTime end);
 
     /** 统计某段时间内审查的合同总金额（SUM 聚合查询） */
     @Query("SELECT SUM(c.contractAmount) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
     BigDecimal sumContractAmountByReviewTimeBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("SELECT SUM(c.contractAmount) FROM ContractInfo c "
+            + "WHERE c.tenantId = :tenantId AND c.reviewTime BETWEEN :start AND :end")
+    BigDecimal sumContractAmountByTenantIdAndReviewTimeBetween(@Param("tenantId") String tenantId,
+                                                               @Param("start") LocalDateTime start,
+                                                               @Param("end") LocalDateTime end);
 
     /** 找出违约金比例包含特定关键词的合同（如：找出所有没有约定违约金的合同） */
     List<ContractInfo> findByPenaltyRateContaining(String penaltyRate);
@@ -110,9 +139,21 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
     @Query("SELECT SUM(c.totalTokens) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
     Long sumTotalTokensByReviewTimeBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
+    @Query("SELECT SUM(c.totalTokens) FROM ContractInfo c "
+            + "WHERE c.tenantId = :tenantId AND c.reviewTime BETWEEN :start AND :end")
+    Long sumTotalTokensByTenantIdAndReviewTimeBetween(@Param("tenantId") String tenantId,
+                                                      @Param("start") LocalDateTime start,
+                                                      @Param("end") LocalDateTime end);
+
     /** 某段时间内的输入 / 输出 token 分布 */
     @Query("SELECT SUM(c.promptTokens), SUM(c.completionTokens) FROM ContractInfo c WHERE c.reviewTime BETWEEN :start AND :end")
     List<Object[]> sumPromptAndCompletionTokens(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("SELECT SUM(c.promptTokens), SUM(c.completionTokens) FROM ContractInfo c "
+            + "WHERE c.tenantId = :tenantId AND c.reviewTime BETWEEN :start AND :end")
+    List<Object[]> sumPromptAndCompletionTokensByTenantId(@Param("tenantId") String tenantId,
+                                                          @Param("start") LocalDateTime start,
+                                                          @Param("end") LocalDateTime end);
 
     /** 按甲方汇总 token（找出 token 消耗最大的客户） */
     @Query("""
@@ -123,5 +164,39 @@ public interface ContractInfoRepository extends JpaRepository<ContractInfo, Long
         ORDER BY SUM(c.totalTokens) DESC
     """)
     List<Object[]> sumTokensByPartyA(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    @Query("""
+        SELECT c.partyA, SUM(c.totalTokens)
+        FROM ContractInfo c
+        WHERE c.tenantId = :tenantId AND c.reviewTime BETWEEN :start AND :end
+        GROUP BY c.partyA
+        ORDER BY SUM(c.totalTokens) DESC
+    """)
+    List<Object[]> sumTokensByPartyAByTenantId(@Param("tenantId") String tenantId,
+                                               @Param("start") LocalDateTime start,
+                                               @Param("end") LocalDateTime end);
+
+    // ==================== 6. 台账组合查询（租户隔离） ====================
+
+    @Query("""
+        SELECT c FROM ContractInfo c
+        WHERE c.tenantId = :tenantId
+          AND (:partyA IS NULL OR c.partyA LIKE %:partyA%)
+          AND (:partyB IS NULL OR c.partyB LIKE %:partyB%)
+          AND (:jurisdiction IS NULL OR c.jurisdiction LIKE %:jurisdiction%)
+          AND (:penaltyRate IS NULL OR c.penaltyRate LIKE %:penaltyRate%)
+          AND (:minAmount IS NULL OR c.contractAmount >= :minAmount)
+          AND (:startTime IS NULL OR c.reviewTime >= :startTime)
+          AND (:endTime IS NULL OR c.reviewTime <= :endTime)
+    """)
+    Page<ContractInfo> searchLedger(@Param("tenantId") String tenantId,
+                                    @Param("partyA") String partyA,
+                                    @Param("partyB") String partyB,
+                                    @Param("jurisdiction") String jurisdiction,
+                                    @Param("penaltyRate") String penaltyRate,
+                                    @Param("minAmount") BigDecimal minAmount,
+                                    @Param("startTime") LocalDateTime startTime,
+                                    @Param("endTime") LocalDateTime endTime,
+                                    Pageable pageable);
 
 }
