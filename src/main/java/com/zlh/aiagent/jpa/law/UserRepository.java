@@ -22,9 +22,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 按用户名查（登录用，用户名唯一） */
     Optional<User> findByUsername(String username);
 
-    /** 按 id + 租户查（管理操作防跨租户） */
-    Optional<User> findByIdAndTenantId(Long id, String tenantId);
-
     /** 判断用户名是否存在（注册时用） */
     boolean existsByUsername(String username);
 
