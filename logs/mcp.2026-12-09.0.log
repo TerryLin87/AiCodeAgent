@@ -1,0 +1,811 @@
+2026-12-09 17:14:16.434 [main] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:14:16.442 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:14:16.446 [HttpClient-2-Worker-0] INFO  [] MCP - Response: 
+2026-12-09 17:14:46.463 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:14:46.463 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:14:46.463 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":2,"result":{}}
+2026-12-09 17:15:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:15:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:15:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":3,"result":{}}
+2026-12-09 17:15:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:15:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:15:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":4,"result":{}}
+2026-12-09 17:16:16.467 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:16:16.467 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:16:16.467 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":5,"result":{}}
+2026-12-09 17:16:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:16:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:16:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":6,"result":{}}
+2026-12-09 17:17:16.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:17:16.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:17:16.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":7,"result":{}}
+2026-12-09 17:17:46.464 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:17:46.464 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:17:46.464 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":8,"result":{}}
+2026-12-09 17:18:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:18:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:18:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":9,"result":{}}
+2026-12-09 17:18:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:18:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:18:46.463 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":10,"result":{}}
+2026-12-09 17:19:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:19:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:19:16.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":11,"result":{}}
+2026-12-09 17:19:46.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:19:46.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:19:46.475 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":12,"result":{}}
+2026-12-09 17:20:16.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:20:16.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:20:16.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":13,"result":{}}
+2026-12-09 17:20:46.473 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:63415fe7-f2a0-4a3b-bcbc-cd2a5c395f92
+2026-12-09 17:20:46.473 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:20:46.473 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":14,"result":{}}
+2026-12-09 17:21:16.583 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:21:16.619 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:21:16.626 [HttpClient-2-Worker-2] INFO  [] MCP - Response: 
+2026-12-09 17:21:16.639 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:21:16.639 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:21:16.639 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":15,"result":{}}
+2026-12-09 17:21:46.469 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:21:46.469 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:21:46.469 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":16,"result":{}}
+2026-12-09 17:22:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:22:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:22:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":17,"result":{}}
+2026-12-09 17:22:46.472 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:22:46.472 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:22:46.472 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":18,"result":{}}
+2026-12-09 17:23:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:23:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:23:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":19,"result":{}}
+2026-12-09 17:23:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:23:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:23:46.466 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":20,"result":{}}
+2026-12-09 17:24:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:24:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:24:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":21,"result":{}}
+2026-12-09 17:24:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:24:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:24:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":22,"result":{}}
+2026-12-09 17:25:16.465 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:25:16.465 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:25:16.465 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":23,"result":{}}
+2026-12-09 17:25:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:25:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:25:46.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":24,"result":{}}
+2026-12-09 17:26:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:26:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:26:16.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":25,"result":{}}
+2026-12-09 17:26:46.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:26:46.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:26:46.468 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":26,"result":{}}
+2026-12-09 17:27:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:27:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:27:16.477 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":27,"result":{}}
+2026-12-09 17:27:46.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:27:46.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:27:46.474 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":28,"result":{}}
+2026-12-09 17:28:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:f425c35f-2d97-4e46-95f5-52df4f03d5cf
+2026-12-09 17:28:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:28:16.478 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: data:{"jsonrpc":"2.0","id":29,"result":{}}
+2026-12-09 17:28:41.415 [main] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:28:41.422 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:28:41.425 [HttpClient-2-Worker-2] INFO  [] MCP - Response: 
+2026-12-09 17:29:11.449 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:29:11.449 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:29:41.450 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:29:41.450 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:30:11.456 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:30:11.456 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:30:41.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:30:41.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:31:11.443 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:31:11.443 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:31:41.442 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:31:41.443 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:32:11.441 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:32:11.441 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:32:41.451 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:32:41.451 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:33:11.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:33:11.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:33:41.488 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:33:41.488 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:34:11.449 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:34:11.449 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:34:41.447 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:34:41.447 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:35:11.453 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:35:11.454 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:35:41.452 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:35:41.452 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:36:11.451 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:36:11.451 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:36:41.446 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:36:41.446 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:37:11.449 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:37:11.449 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:37:41.448 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:37:41.448 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:38:11.446 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:38:11.446 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:38:41.448 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:38:41.448 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:39:11.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:39:11.445 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:39:41.439 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:39:41.439 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:40:11.444 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:40:11.444 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:40:41.444 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:40:41.444 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:41:11.452 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:41:11.452 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:41:41.454 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:2b215288-a397-4609-b894-dffaae9f170e
+2026-12-09 17:41:41.454 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:42:16.587 [main] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:42:16.593 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:42:16.597 [HttpClient-2-Worker-0] INFO  [] MCP - Response: 
+2026-12-09 17:42:46.625 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:42:46.625 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:43:16.617 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:43:16.617 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:43:46.629 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:43:46.629 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:44:16.613 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:44:16.613 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:44:46.622 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:44:46.622 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:45:16.614 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:45:16.614 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:45:46.619 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:45:46.619 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:46:16.629 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:46:16.629 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:46:46.611 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:46:46.611 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:47:16.625 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:47:16.625 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:47:46.617 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:47:46.617 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:48:16.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:48:16.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:48:46.619 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:48:46.619 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:49:16.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:49:16.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:49:46.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:49:46.621 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:50:16.626 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:50:16.626 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:50:46.616 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:50:46.616 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:51:16.618 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:51:16.618 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:51:46.623 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:51:46.623 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:52:16.614 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:52:16.614 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:52:46.627 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:52:46.627 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:53:16.610 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:53:16.610 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:53:46.616 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:53:46.617 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:54:16.624 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:54:16.624 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:54:46.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:54:46.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:55:16.619 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:55:16.619 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:55:46.620 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:55:46.620 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:56:16.620 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:8c843124-1778-4fe7-86f3-0e1319c6d3cb
+2026-12-09 17:56:16.620 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:56:46.625 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:56:46.640 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:56:46.644 [HttpClient-2-Worker-7] INFO  [] MCP - Response: 
+2026-12-09 17:56:46.649 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:a86a713d-05d8-4f7d-9fc2-df0edf5b776e
+2026-12-09 17:56:46.649 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:57:16.618 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:57:16.628 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:57:16.633 [HttpClient-2-Worker-4] INFO  [] MCP - Response: 
+2026-12-09 17:57:16.638 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:f5f18878-c24e-4523-852e-7b7d7be9bbd4
+2026-12-09 17:57:16.639 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:57:46.625 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:f5f18878-c24e-4523-852e-7b7d7be9bbd4
+2026-12-09 17:57:46.625 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:58:16.626 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 17:58:16.637 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 17:58:16.641 [HttpClient-2-Worker-7] INFO  [] MCP - Response: 
+2026-12-09 17:58:16.643 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 17:58:16.643 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:58:46.622 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 17:58:46.622 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:59:16.625 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 17:59:16.625 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 17:59:46.622 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 17:59:46.622 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:00:16.616 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:00:16.616 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:00:46.626 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:00:46.626 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:01:16.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:01:16.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:01:46.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:01:46.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:02:16.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:02:16.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:02:46.616 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:02:46.616 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:03:16.627 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:03:16.627 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:03:46.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:03:46.613 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:04:16.619 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:04:16.619 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:04:46.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: id:bc2ff926-bdf2-4684-a2b9-164ecc7072ad
+2026-12-09 18:04:46.612 [ForkJoinPool.commonPool-worker-3] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:05:13.485 [main] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 18:05:13.491 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 18:05:13.493 [HttpClient-2-Worker-0] INFO  [] MCP - Response: 
+2026-12-09 18:05:43.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:05:43.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:06:13.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:06:13.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:06:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:06:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:07:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:07:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:07:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:07:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:08:13.518 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:08:13.518 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:08:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:08:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:09:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:09:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:09:43.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:09:43.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:10:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:10:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:10:43.517 [HttpClient-2-Worker-1] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:10:43.517 [HttpClient-2-Worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:11:13.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:11:13.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:11:43.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:11:43.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:12:13.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:12:13.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:12:43.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:12:43.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:13:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:13:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:13:43.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:13:43.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:14:13.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:14:13.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:14:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:14:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:15:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:15:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:15:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:15:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:16:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:16:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:16:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:16:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:17:13.526 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:17:13.526 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:17:43.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:17:43.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:18:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:18:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:18:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:18:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:19:13.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:19:13.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:19:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:19:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:20:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:20:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:20:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:20:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:21:13.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:21:13.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:21:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:21:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:22:13.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:22:13.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:22:43.509 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:22:43.509 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:23:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:23:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:23:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:23:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:24:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:24:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:24:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:24:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:25:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:25:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:25:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:25:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:26:13.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:26:13.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:26:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:26:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:27:13.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:27:13.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:27:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:27:43.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:28:13.509 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:28:13.509 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:28:43.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:28:43.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:29:13.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:29:13.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:29:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:29:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:30:13.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:30:13.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:30:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:30:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:31:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:31:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:31:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:31:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:32:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:32:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:32:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:32:43.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:33:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:33:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:33:43.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:33:43.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:34:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:34:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:34:43.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:34:43.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:35:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:35:13.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:35:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:35:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:36:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:36:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:36:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:36:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:37:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:37:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:37:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:37:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:38:13.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:38:13.513 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:38:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:38:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:39:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:39:13.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:39:43.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:39:43.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:40:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:40:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:40:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:40:43.510 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:41:13.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:41:13.514 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:41:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:41:43.519 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:42:13.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:42:13.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:42:43.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:42:43.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:43:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:43:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:43:43.508 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:43:43.508 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:44:13.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:44:13.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:44:43.518 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:44:43.518 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:45:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:45:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:45:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:45:43.516 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:46:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:46:13.511 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:46:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:46:43.524 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:47:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:47:13.522 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:47:43.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:47:43.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:48:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:48:13.521 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:48:43.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:48:43.512 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:49:13.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:49:13.523 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:49:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:49:43.520 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:50:13.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:50:13.525 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:50:43.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:50:43.517 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 18:51:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: id:80c2d42d-63b6-47e2-a602-534d520f8dde
+2026-12-09 18:51:13.515 [ForkJoinPool.commonPool-worker-2] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:06:09.968 [main] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 21:06:10.022 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"completions":{},"logging":{},"prompts":{"listChanged":true},"resources":{"subscribe":false,"listChanged":true},"tools":{"listChanged":true}},"serverInfo":{"name":"toolsmcp","version":"1.0.0"}}}
+2026-12-09 21:06:10.037 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - Response: 
+2026-12-09 21:06:40.082 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:06:40.082 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:07:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:07:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:07:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:07:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:08:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:08:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:08:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:08:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:09:10.052 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:09:10.052 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:09:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:09:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:10:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:10:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:10:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:10:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:11:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:11:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:11:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:11:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:12:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:12:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:12:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:12:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:13:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:13:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:13:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:13:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:14:10.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:14:10.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:14:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:14:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:15:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:15:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:15:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:15:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:16:10.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:16:10.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:16:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:16:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:17:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:17:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:17:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:17:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:18:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:18:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:18:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:18:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:19:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:19:10.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:19:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:19:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:20:10.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:20:10.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:20:40.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:20:40.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:21:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:21:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:21:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:21:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:22:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:22:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:22:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:22:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:23:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:23:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:23:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:23:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:24:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:24:10.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:24:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:24:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:25:10.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:25:10.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:25:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:25:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:26:10.072 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:26:10.072 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:26:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:26:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:27:10.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:27:10.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:27:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:27:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:28:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:28:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:28:40.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:28:40.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:29:10.055 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:29:10.055 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:29:40.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:29:40.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:30:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:30:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:30:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:30:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:31:10.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:31:10.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:31:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:31:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:32:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:32:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:32:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:32:40.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:33:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:33:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:33:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:33:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:34:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:34:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:34:40.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:34:40.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:35:10.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:35:10.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:35:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:35:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:36:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:36:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:36:40.055 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:36:40.055 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:37:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:37:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:37:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:37:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:38:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:38:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:38:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:38:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:39:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:39:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:39:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:39:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:40:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:40:10.062 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:40:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:40:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:41:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:41:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:41:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:41:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:42:10.073 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:42:10.073 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:42:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:42:40.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:43:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:43:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:43:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:43:40.068 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:44:10.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:44:10.071 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:44:40.074 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:44:40.074 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:45:10.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:45:10.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:45:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:45:40.070 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:46:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:46:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:46:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:46:40.058 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:47:10.054 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:47:10.054 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:47:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:47:40.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:48:10.074 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:48:10.074 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:48:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:48:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:49:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:49:10.069 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:49:40.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:49:40.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:50:10.056 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:50:10.056 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:50:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:50:40.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:51:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:51:10.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:51:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:51:40.063 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:52:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:52:10.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:52:40.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:52:40.061 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:53:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:53:10.067 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:53:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:53:40.066 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:54:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:54:10.065 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:54:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:54:40.057 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:55:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:55:10.060 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:55:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:55:40.059 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:56:10.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:56:10.064 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:56:42.141 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:56:42.141 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:57:12.138 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:57:12.138 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:57:42.137 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:57:42.137 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:58:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:58:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:58:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:58:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:59:12.132 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:59:12.132 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 21:59:42.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 21:59:42.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:00:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:00:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:00:42.148 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:00:42.148 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:01:12.141 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:01:12.141 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:01:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:01:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:02:12.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:02:12.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:02:42.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:02:42.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:03:12.146 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:03:12.146 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:03:42.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:03:42.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:04:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:04:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:04:42.131 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:04:42.131 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:05:12.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:05:12.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:05:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:05:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:06:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:06:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:06:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:06:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:07:12.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:07:12.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:07:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:07:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:08:12.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:08:12.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:08:42.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:08:42.144 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:09:12.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:09:12.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:09:42.138 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:09:42.138 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:10:12.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:10:12.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:10:42.130 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:10:42.130 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:11:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:11:12.143 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:11:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:11:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:12:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:12:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:12:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:12:42.139 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:13:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:13:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:13:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:13:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:14:12.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:14:12.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:14:42.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:14:42.135 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:15:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:15:12.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:15:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:15:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:16:12.145 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:16:12.145 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:16:42.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:16:42.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:17:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:17:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:17:42.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:17:42.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:18:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:18:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:18:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:18:42.140 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:19:12.137 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:19:12.137 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:19:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:19:42.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:20:12.141 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:20:12.142 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:20:42.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:20:42.133 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:21:12.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: id:ab866c0a-b4d8-4161-8250-6b781e6a39f2
+2026-12-09 22:21:12.136 [ForkJoinPool.commonPool-worker-1] INFO  [] MCP - SSE event received: event:message
+2026-12-09 22:21:42.147 [mcp-server-health-checker] WARN  [] d.l.mcp.client.DefaultMcpClient - MCP server health check (client key: file-server) failed. Attempting to reconnect...
+java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.net.ConnectException
+	at dev.langchain4j.mcp.client.DefaultMcpClient.checkHealthLegacy(DefaultMcpClient.java:1100)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.checkHealth(DefaultMcpClient.java:1054)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.lambda$startAutoHealthCheck$0(DefaultMcpClient.java:1537)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.runAndReset(FutureTask.java:305)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:305)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.util.concurrent.ExecutionException: java.net.ConnectException
+	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:396)
+	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2096)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.checkHealthLegacy(DefaultMcpClient.java:1092)
+	... 8 common frames omitted
+Caused by: java.net.ConnectException
+	at java.net.http/jdk.internal.net.http.common.Utils.toConnectException(Utils.java:1083)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.connectAsync(PlainHttpConnection.java:198)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.checkRetryConnect(PlainHttpConnection.java:230)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.lambda$connectAsync$1(PlainHttpConnection.java:206)
+	at java.base/java.util.concurrent.CompletableFuture.uniHandle(CompletableFuture.java:934)
+	at java.base/java.util.concurrent.CompletableFuture$UniHandle.tryFire(CompletableFuture.java:911)
+	at java.base/java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:510)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1773)
+	... 3 common frames omitted
+Caused by: java.nio.channels.ClosedChannelException
+	at java.base/sun.nio.ch.SocketChannelImpl.ensureOpen(SocketChannelImpl.java:195)
+	at java.base/sun.nio.ch.SocketChannelImpl.beginConnect(SocketChannelImpl.java:760)
+	at java.base/sun.nio.ch.SocketChannelImpl.connect(SocketChannelImpl.java:848)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.lambda$connectAsync$0(PlainHttpConnection.java:183)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:569)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.connectAsync(PlainHttpConnection.java:185)
+	... 9 common frames omitted
+2026-12-09 22:21:42.150 [mcp-server-health-checker] INFO  [] MCP - Request: {"jsonrpc":"2.0","id":154,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"langchain4j","version":"1.0"}}}
+2026-12-09 22:21:42.151 [mcp-server-health-checker] WARN  [] d.l.mcp.client.DefaultMcpClient - mcp server reconnection failed
+java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.net.ConnectException. The server answered neither the 2026-07-28 protocol detection request nor the 2025-11-25 initialization that followed it. If the server does not tolerate being sent a method it does not know, skip detection by setting the protocol version explicitly, for example .protocolVersion("2025-11-25").
+	at dev.langchain4j.mcp.client.DefaultMcpClient.autoDetect(DefaultMcpClient.java:309)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.initialize(DefaultMcpClient.java:264)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.triggerReconnection(DefaultMcpClient.java:1556)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.lambda$startAutoHealthCheck$0(DefaultMcpClient.java:1540)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.runAndReset(FutureTask.java:305)
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:305)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.net.ConnectException
+	at dev.langchain4j.mcp.client.DefaultMcpClient.initializeLegacy(DefaultMcpClient.java:376)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.autoDetect(DefaultMcpClient.java:302)
+	... 9 common frames omitted
+Caused by: java.util.concurrent.ExecutionException: java.net.ConnectException
+	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:396)
+	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2096)
+	at dev.langchain4j.mcp.client.DefaultMcpClient.initializeLegacy(DefaultMcpClient.java:369)
+	... 10 common frames omitted
+Caused by: java.net.ConnectException
+	at java.net.http/jdk.internal.net.http.common.Utils.toConnectException(Utils.java:1083)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.connectAsync(PlainHttpConnection.java:198)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.checkRetryConnect(PlainHttpConnection.java:230)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.lambda$connectAsync$1(PlainHttpConnection.java:206)
+	at java.base/java.util.concurrent.CompletableFuture.uniHandle(CompletableFuture.java:934)
+	at java.base/java.util.concurrent.CompletableFuture$UniHandle.tryFire(CompletableFuture.java:911)
+	at java.base/java.util.concurrent.CompletableFuture.postComplete(CompletableFuture.java:510)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1773)
+	... 3 common frames omitted
+Caused by: java.nio.channels.ClosedChannelException
+	at java.base/sun.nio.ch.SocketChannelImpl.ensureOpen(SocketChannelImpl.java:195)
+	at java.base/sun.nio.ch.SocketChannelImpl.beginConnect(SocketChannelImpl.java:760)
+	at java.base/sun.nio.ch.SocketChannelImpl.connect(SocketChannelImpl.java:848)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.lambda$connectAsync$0(PlainHttpConnection.java:183)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:569)
+	at java.net.http/jdk.internal.net.http.PlainHttpConnection.connectAsync(PlainHttpConnection.java:185)
+	... 9 common frames omitted

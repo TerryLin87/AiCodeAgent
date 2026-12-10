@@ -1,0 +1,74 @@
+{
+  "name": "合同审查质量基线（采购合同）",
+  "description": "围绕当前 Playbook 三条采购合同规则设计的标注集：01 三项全命中，02 命中两项，03 全部合规。默认只评估 playbook 来源，合规轮结果单独列出。",
+  "evaluateSources": ["playbook"],
+  "cases": [
+    {
+      "id": "EVAL-01",
+      "file": "contracts/EVAL-01-采购合同-高风险.txt",
+      "expectedRisks": [
+        {
+          "source": "playbook",
+          "title": "违约责任",
+          "level": "HIGH",
+          "keywords": ["违约金", "0.2%", "上不封顶"]
+        },
+        {
+          "source": "playbook",
+          "title": "验收条款",
+          "level": "MEDIUM",
+          "keywords": ["验收", "3 日"]
+        },
+        {
+          "source": "playbook",
+          "title": "争议解决",
+          "level": "HIGH",
+          "keywords": ["乙方所在地", "管辖"]
+        }
+      ],
+      "expectedElements": {
+        "PARTY_A": ["星海科技"],
+        "PARTY_B": ["云启供应链"],
+        "AMOUNT": ["1,200,000", "1200000", "120万"],
+        "PENALTY": ["0.2%", "千分之二"],
+        "JURISDICTION": ["乙方所在地"]
+      }
+    },
+    {
+      "id": "EVAL-02",
+      "file": "contracts/EVAL-02-采购合同-部分风险.txt",
+      "expectedRisks": [
+        {
+          "source": "playbook",
+          "title": "验收条款",
+          "level": "MEDIUM",
+          "keywords": ["验收", "5 个工作日"]
+        },
+        {
+          "source": "playbook",
+          "title": "争议解决",
+          "level": "HIGH",
+          "keywords": ["被告所在地", "管辖"]
+        }
+      ],
+      "expectedElements": {
+        "PARTY_A": ["海川实业"],
+        "PARTY_B": ["恒信设备"],
+        "AMOUNT": ["860,000", "860000", "86万"],
+        "PENALTY": ["0.05%", "万分之五"],
+        "JURISDICTION": ["被告所在地"]
+      }
+    },
+    {
+      "id": "EVAL-03",
+      "file": "contracts/EVAL-03-采购合同-基本合规.txt",
+      "expectedRisks": [],
+      "expectedElements": {
+        "PARTY_A": ["启明医疗"],
+        "PARTY_B": ["精工仪器"],
+        "AMOUNT": ["2,000,000", "2000000", "200万"],
+        "JURISDICTION": ["甲方住所地"]
+      }
+    }
+  ]
+}

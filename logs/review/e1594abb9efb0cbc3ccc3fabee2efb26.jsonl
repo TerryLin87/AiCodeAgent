@@ -1,0 +1,2 @@
+{"ts":"2026-12-09T17:15:12.825","traceId":"e1594abb9efb0cbc3ccc3fabee2efb26","seq":1,"kind":"trace_start","scene":"agent-stream"}
+{"ts":"2026-12-09T17:15:13.442","traceId":"e1594abb9efb0cbc3ccc3fabee2efb26","seq":2,"kind":"event","scene":"agent-stream","stage":"intent_hit","session":"session-lhq04ycf","handler":"legal-consultation"}

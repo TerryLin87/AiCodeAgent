@@ -17,27 +17,31 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse resp, Object handler) throws Exception {
-//        String auth = req.getHeader("Authorization");
-//        if (auth == null || !auth.startsWith("Bearer ")) {
-//            resp.setStatus(401);
-//            resp.setContentType("application/json;charset=UTF-8");
-//            resp.getWriter().write("{\"code\":401,\"message\":\"未登录\"}");
-//            return false;
-//        }
-//        try {
-//            Claims c = jwtUtil.parse(auth.substring(7));
-//            UserContext.set(Long.parseLong(c.getSubject()),
-//                    c.get("username", String.class),
-//                    c.get("tenantId", String.class));
-//            return true;
-//        } catch (Exception e) {
-//            resp.setStatus(401);
-//            resp.setContentType("application/json;charset=UTF-8");
-//            resp.getWriter().write("{\"code\":401,\"message\":\"token 无效或已过期\"}");
-//            return false;
-//        }
+        // 浏览器 CORS 预检不带 Authorization，直接放行
+        if ("OPTIONS".equalsIgnoreCase(req.getMethod())) {
+            return true;
+        }
+        String auth = req.getHeader("Authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            return unauthorized(resp, "未登录");
+        }
+        try {
+            Claims c = jwtUtil.parse(auth.substring(7));
+            UserContext.set(Long.parseLong(c.getSubject()),
+                    c.get("username", String.class),
+                    c.get("role", String.class),
+                    c.get("tenantId", String.class));
+            return true;
+        } catch (Exception e) {
+            return unauthorized(resp, "token 无效或已过期");
+        }
+    }
 
-        return true;
+    private boolean unauthorized(HttpServletResponse resp, String message) throws Exception {
+        resp.setStatus(401);
+        resp.setContentType("application/json;charset=UTF-8");
+        resp.getWriter().write("{\"code\":401,\"message\":\"" + message + "\"}");
+        return false;
     }
 
     @Override

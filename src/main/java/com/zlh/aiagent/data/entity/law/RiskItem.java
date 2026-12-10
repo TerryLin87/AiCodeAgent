@@ -15,13 +15,17 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "risk_item", indexes = {
         @Index(name = "idx_risk_contract_id", columnList = "contractId"),
-        @Index(name = "idx_risk_file_path", columnList = "filePath")
+        @Index(name = "idx_risk_file_path", columnList = "filePath"),
+        @Index(name = "idx_risk_tenant", columnList = "tenantId")
 })
 public class RiskItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** 所属租户，随合同审查记录写入，用于收件箱与质量统计隔离 */
+    private String tenantId;
 
     /** 关联的审查记录 id（ContractInfo.id） */
     private Long contractId;
@@ -97,6 +101,14 @@ public class RiskItem {
     /** 复核意见：采纳理由、忽略原因等。 */
     @Column(columnDefinition = "TEXT")
     private String reviewComment;
+
+    /**
+     * 是否被复核人标记为 AI 误报。
+     *
+     * <p>仅 IGNORED 时有意义：true=误报，false/null=风险存在但业务上可接受。
+     * 质量统计据此区分“误报率”和“业务豁免”。</p>
+     */
+    private Boolean falsePositive;
 
     /** 复核时间（状态回到 PENDING 时清空）。 */
     private LocalDateTime reviewTime;

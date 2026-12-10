@@ -38,21 +38,52 @@ public interface RiskItemRepository extends JpaRepository<RiskItem, Long> {
      * level 为 null 时不按等级过滤。</p>
      */
     @Query("select r from RiskItem r "
-            + "where (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
+            + "where r.tenantId = :tenantId "
+            + "and (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
             + "and (:level is null or r.riskLevel = :level) "
             + "order by case r.riskLevel "
             + "when 'HIGH' then 0 when 'MEDIUM' then 1 when 'LOW' then 2 else 3 end, "
             + "r.createTime desc, r.id desc")
-    Page<RiskItem> findPendingInbox(@Param("level") String level, Pageable pageable);
+    Page<RiskItem> findPendingInbox(@Param("tenantId") String tenantId,
+                                    @Param("level") String level, Pageable pageable);
 
     /** 待复核总量（level 为 null 时统计全部，否则统计该等级）。 */
     @Query("select count(r) from RiskItem r "
-            + "where (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
+            + "where r.tenantId = :tenantId "
+            + "and (r.reviewStatus is null or r.reviewStatus = 'PENDING') "
             + "and (:level is null or r.riskLevel = :level)")
-    long countPending(@Param("level") String level);
+    long countPending(@Param("tenantId") String tenantId, @Param("level") String level);
 
     /** 统计某次审查的风险条数 */
     long countByContractId(Long contractId);
+
+    long countByTenantId(String tenantId);
+
+    /** 全量待复核数（历史 null 状态按 PENDING 计）。 */
+    @Query("select count(r) from RiskItem r "
+            + "where r.tenantId = :tenantId "
+            + "and (r.reviewStatus is null or r.reviewStatus = 'PENDING')")
+    long countAllPending(@Param("tenantId") String tenantId);
+
+    /** 按复核状态计数。 */
+    @Query("select count(r) from RiskItem r where r.tenantId = :tenantId and r.reviewStatus = :status")
+    long countByTenantIdAndReviewStatus(@Param("tenantId") String tenantId,
+                                        @Param("status") String status);
+
+    /** 标记为误报的总数。 */
+    @Query("select count(r) from RiskItem r where r.tenantId = :tenantId and r.falsePositive = true")
+    long countFalsePositiveByTenantId(@Param("tenantId") String tenantId);
+
+    /**
+     * 质量统计按风险等级聚合：总数、已采纳、已忽略、误报。
+     * 返回列：riskLevel, total, accepted, ignored, falsePositive
+     */
+    @Query("select r.riskLevel, count(r), "
+            + "sum(case when r.reviewStatus = 'ACCEPTED' then 1 else 0 end), "
+            + "sum(case when r.reviewStatus = 'IGNORED' then 1 else 0 end), "
+            + "sum(case when r.falsePositive = true then 1 else 0 end) "
+            + "from RiskItem r where r.tenantId = :tenantId group by r.riskLevel")
+    List<Object[]> qualityByLevel(@Param("tenantId") String tenantId);
 
     /** 按审查记录删除（重新审查时清理旧数据） */
     void deleteByContractId(Long contractId);

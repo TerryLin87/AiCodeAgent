@@ -1,0 +1,7 @@
+{"ts":"2026-12-09T21:09:39.291","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":1,"kind":"trace_start","scene":"agent-stream"}
+{"ts":"2026-12-09T21:09:50.092","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":2,"kind":"event","scene":"agent-stream","stage":"intent_hit","session":"session-98d1376d","handler":"legal-consultation"}
+{"ts":"2026-12-09T21:10:00.579","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":3,"kind":"error","scene":"agent-stream","stage":"检索·源失败","source":"local","query":"公司没签劳动合同能主张双倍工资吗？","error":"RequestToMilvusFailedException: Failed to hybrid search Milvus"}
+{"ts":"2026-12-09T21:10:00.581","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":4,"kind":"span","scene":"agent-stream","stage":"检索·聚合","durationMs":10488,"query":"公司没签劳动合同能主张双倍工资吗？","topK":5,"sources":1,"candidates":0,"hits":0,"exactMode":false,"refs":""}
+{"ts":"2026-12-09T21:10:00.582","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":5,"kind":"span","scene":"agent-stream","stage":"引用·登记","inCount":0,"registered":0,"cacheSize":0}
+{"ts":"2026-12-09T21:10:22.577","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":6,"kind":"event","scene":"agent-stream","stage":"引用·提取","session":"session-98d1376d","requested":0,"resolved":0,"refs":""}
+{"ts":"2026-12-09T21:10:22.581","traceId":"28cc47b2f1b973da6d655bb6bddd5338","seq":7,"kind":"trace_end","scene":"agent-stream","durationMs":43290,"session":"session-98d1376d","path":"stream","responseLen":16}

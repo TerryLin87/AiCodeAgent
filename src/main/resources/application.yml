@@ -1,0 +1,143 @@
+spring:
+  application:
+    name: AiAgentDemo
+  profiles:
+    active: law # 👈 默认激活 law，如果你要测 code 就改成 code
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/lawdata?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8&characterEncoding=utf-8&connectionTimeZone=GMT%2B8&forceConnectionTimeZoneToSession=true
+    username: root
+    password: zhao8706
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        show_sql: false
+    hibernate:
+      ddl-auto: update
+
+server:
+  port: 8001
+  shutdown: graceful
+
+# ===== DeepSeek API =====
+deepseek:
+  apikey: sk-0b066b5bb7fc4735b763fb717c6894d5
+
+# ===== embedding配置 =====
+embedding:
+  key: sk-iltwzcljohcvlwrkkfwhkvmmdmrpzpredkhihhrqvswuakhi
+  baseurl: https://api.siliconflow.cn/v1
+  modelname: BAAI/bge-m3
+
+# ===== Milvus 基础配置 =====
+agent:
+  milvus:
+    uri: https://in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+    token: 3f61dad95f8bf7a878fd592e57d7312e422a0b7fbd115db326198defe94c0430c0ab91572f30a5849ef57003da09e15834c51e3c
+    max-top-k: 1024
+
+  # ===== Agent 公共配置 =====
+  reflexion:
+    enabled: true
+    score-threshold: 7.0
+    max-duration-ms: 30000
+  tool:
+    max-calls-per-session: 15
+
+  # ===== 全链路日志 =====
+  # LLM 报文落盘策略（同步/流式共用）：full=完整请求/响应 JSON；
+  # summary=仅记条数/长度等摘要（生产推荐，防日志量爆炸）；off=关闭。
+  trace:
+    llm-payload: full
+    # 日志 PII 脱敏（身份证/手机号/银行卡/邮箱），默认开启；排障确需原文时临时设 false
+    mask-pii: true
+    # 按 traceId 分片的 review 单文件保留天数（每日 03:30 自动清理）
+    retention-days: 7
+
+  # ===== 指标 =====
+  # 是否把 sessionId 作为 token 指标标签；默认 false（高基数会撑爆 Prometheus，
+  # 会话级用量请查日志 "Token usage: session=..."）
+  metrics:
+    session-tag: false
+
+  # ===== 上下文压缩 =====
+  # 记忆窗口上限 50 条（AgentSession.DEFAULT_MAX_MESSAGES）；
+  # 压缩阈值 40 条必须低于窗口，否则消息会先被窗口裁掉、压缩器失去整理机会；
+  # 压缩后保留最近 20 条，避免一压就只剩个位数导致上下文断档。
+  context:
+    max-messages: 40
+    keep-recent: 20
+
+  # ===== 子 Agent 自动路由 =====
+  # 默认关闭：开启后，强信号关键词命中的请求会直接委托子 Agent，不再进入 MCP 主链路。
+  subagent:
+    auto-route: false
+
+  # ===== 长期记忆检索隔离 =====
+  # session: 只召回当前会话写入的记忆（防止多用户互相召回）；global: 跨会话全局召回（单用户部署）。
+  memory:
+    isolation: session
+
+  mcp:
+    enabled: true
+    url: http://localhost:8082/mcp
+
+  # ===== 登录鉴权 =====
+  # 部署前务必替换 jwt-secret（至少 32 字节），并可通过环境变量覆盖
+  auth:
+    jwt-secret: zlh-law-agent-2026-pilot-secret-key-8f4c2a91
+    expire-hours: 12
+
+  # ===== 合同审查依赖的 agentmcp 服务地址 =====
+  contract:
+    base-url: http://localhost:8082
+    # SSE 审查超时（毫秒）：单次审查约 200s，600s 留足余量
+    review-timeout-ms: 600000
+
+  # ===== 案卷文件本地存储目录（元数据入库，文件落盘） =====
+  case:
+    file-dir: I:/law_case_files
+
+  # ===== 请求幂等去重（防双击/断网重试造成重复执行与重复计费） =====
+  # 同步对话：同一 requestId 在 TTL 内只执行一次，重试直接回放首次结果；
+  # 流式对话：同一 requestId 在途时拒绝重复执行（单飞保护）；
+  # 合同审查：同一文件在途时拒绝重复提交（不依赖前端传参）。
+  idempotency:
+    ttl-minutes: 10
+    max-entries: 10000
+
+  session:
+    store: memory
+
+  api:
+    key: 123456
+    allow-when-not-configured: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ai-agent-demo
+  # ===== 调用链桥接 =====
+  # 当前未接入 OTLP 后端（Collector/Tempo），关闭 micrometer-tracing 桥接：
+  # 1) 避免 Observation scope 结束时把 MDC 里的 traceId 清掉，造成日志中途断链（traceId=-）；
+  # 2) 无 Collector 时也不再产生无谓的 span 开销。
+  # 日后接入 Tempo/Collector 时改为 true，并配置
+  # management.opentelemetry.tracing.export.otlp.endpoint。
+  tracing:
+    export:
+      enabled: false
+  health:
+    redis:
+      enabled: false

@@ -1,0 +1,187 @@
+diff --git a/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java b/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
+index ea65239..3d207bb 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
++++ b/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
+@@ -75,7 +75,7 @@ public class ContractReviewAgentService {
+             "合同成立 生效 书面形式"
+     );
+     /** 每类查询取几条、相似度阈值 */
+-    private static final int LAW_REF_TOPK = 3;
++    private static final int LAW_REF_TOPK = 5;
+     private static final double LAW_REF_MIN_SCORE = 0.3;
+ 
+     /**
+@@ -176,6 +176,8 @@ public class ContractReviewAgentService {
+     private ReviewPipelineResult executeReviewPipeline(String filePath, Consumer<String> progressCallback) {
+         // 0. token 累加器：整条流水线共用，三次大模型调用都往里累加
+         int[] tokenAcc = new int[]{0, 0};
++        // 未判定规则提示：覆盖度补判后仍未返回的规则，会在结论段留痕，不静默当作“无风险”
++        String undeterminedNote = "";
+ 
+         // 1. 读文件
+         progressCallback.accept("开始解析合同...");
+@@ -238,6 +240,29 @@ public class ContractReviewAgentService {
+             String raw1 = resp1.aiMessage().text();
+             List<PlaybookRuleReviewer.Judgement> judgements = PlaybookRuleReviewer.parse(raw1, playbookRules);
+             if (judgements != null) {
++                // ★ 覆盖度校验：清单里有、模型没返回的规则视为“漏判”，只对漏判规则单独补判一轮，
++                //   避免“模型少返回一条 → 少一条风险”，让条数真正由规则集决定。
++                List<PlaybookRule> missing = PlaybookRuleReviewer.findMissing(playbookRules, judgements);
++                if (!missing.isEmpty()) {
++                    log.warn("[规则驱动审查] 首轮模型漏返回 {} 条规则，触发覆盖度补判", missing.size());
++                    List<PlaybookRuleReviewer.Judgement> extra =
++                            retryMissingRules(missing, lawRefBlock, clausesText.toString(), tokenAcc);
++                    judgements.addAll(extra);
++                    // 二次补判后仍缺的：记为“未判定”，留痕，不静默当成“无风险”
++                    List<PlaybookRule> stillMissing = PlaybookRuleReviewer.findMissing(playbookRules, judgements);
++                    if (!stillMissing.isEmpty()) {
++                        StringBuilder mk = new StringBuilder();
++                        for (PlaybookRule r : stillMissing) {
++                            if (mk.length() > 0) mk.append("、");
++                            mk.append(PlaybookRuleReviewer.normalizeRuleKey(r));
++                        }
++                        undeterminedNote = "> 注：本次有 " + stillMissing.size()
++                                + " 条 Playbook 规则未能完成判定（" + mk + "），已记为「未判定」，"
++                                + "未计入风险统计，建议人工复核该部分条款。";
++                        log.warn("[规则驱动审查] 补判后仍有 {} 条规则未判定（按未判定处理）: {}",
++                                stillMissing.size(), mk);
++                    }
++                }
+                 playbookRiskItems = PlaybookRuleReviewer.toRiskItems(judgements, playbookVersion);
+                 playbookRisks = PlaybookRuleReviewer.toMarkdown(judgements);
+                 log.info("[规则驱动审查] 规则数={}, 命中={}, 规则集指纹={}",
+@@ -317,7 +342,7 @@ public class ContractReviewAgentService {
+         //   无依据（refIds 为空）一律剔除，报告正文、落库、下发三处都基于这份过滤后的文本，保证一致。
+         String complianceValid = filterBlocksWithRef(complianceNorm, COMPLIANCE_PREFIX);
+ 
+-        String reviewContent = formatFinalReport(playbookNorm, complianceValid);
++        String reviewContent = formatFinalReport(playbookNorm, complianceValid, undeterminedNote);
+ 
+         // ★ 结构化风险：第一轮全部保留；第二轮仅保留有本地法条依据的合规项，来源标记 compliance
+         List<RiskItem> risks = new ArrayList<>(playbookRiskItems);
+@@ -359,6 +384,38 @@ public class ContractReviewAgentService {
+         }
+     }
+ 
++    /**
++     * 覆盖度补判：第一轮模型漏返回若干规则时，只对这些“漏判规则”再判一次。
++     *
++     * <p>只传漏判的规则子集（不是重跑全量），命中结果与首轮合并，
++     * 使风险条数真正由“命中规则数”决定，不受模型单次输出完整性的影响。
++     * 补判失败返回空列表，由调用方记为“未判定”，不静默当作“无风险”。</p>
++     */
++    private List<PlaybookRuleReviewer.Judgement> retryMissingRules(List<PlaybookRule> missing,
++                                                                   String lawRefBlock, String contractClauses,
++                                                                   int[] tokenAcc) {
++        try {
++            String ruleList = PlaybookRuleReviewer.renderRuleList(missing);
++            String prompt = RULE_DRIVEN_PROMPT_TEMPLATE
++                    .replace("__RULE_LIST__", ruleList)
++                    .replace("__LAW_REF__", lawRefBlock)
++                    .replace("__CONTRACT_TEXT__", contractClauses);
++            ChatRequest req = ChatRequest.builder()
++                    .messages(java.util.List.of(
++                            SystemMessage.from("你是法务审查员，逐条判定并只输出严格 JSON。"),
++                            UserMessage.from(prompt)))
++                    .build();
++            ChatResponse resp = deepSeekModel.doChat(req, CallType.CONTRACT_REVIEW, null);
++            accumulate(tokenAcc, resp);
++            List<PlaybookRuleReviewer.Judgement> extra =
++                    PlaybookRuleReviewer.parse(resp.aiMessage().text(), missing);
++            return extra == null ? java.util.List.of() : extra;
++        } catch (Exception e) {
++            log.warn("[规则驱动审查] 覆盖度补判失败: {}", e.getMessage());
++            return List.of();
++        }
++    }
++
+     /**
+      * 兼容路径：未配置结构化规则时，用 MCP 文本 + 自由文本 prompt 完成第一轮审查。
+      */
+@@ -419,7 +476,7 @@ public class ContractReviewAgentService {
+      * <p>第二节 Playbook 偏离（第一轮），第三节法律合规风险（第二轮，仅含本地法条清单可支撑的条目）；
+      * 入参均需为已 normalize、且合规部分已通过 {@link #filterBlocksWithRef} 过滤的文本。</p>
+      */
+-    private String formatFinalReport(String playbookRisks, String complianceRisks) {
++    private String formatFinalReport(String playbookRisks, String complianceRisks, String undeterminedNote) {
+         int playbookCount = countBlocks(playbookRisks, "#### 风险点：");
+         int complianceCount = countBlocks(complianceRisks, "#### " + COMPLIANCE_PREFIX + "：");
+ 
+@@ -428,6 +485,9 @@ public class ContractReviewAgentService {
+         sb.append("经审查，系统共发现 **").append(playbookCount + complianceCount).append("** 项风险：")
+                 .append("偏离 Playbook 标准 **").append(playbookCount).append("** 项，")
+                 .append("法律合规风险 **").append(complianceCount).append("** 项。\n\n");
++        if (undeterminedNote != null && !undeterminedNote.isBlank()) {
++            sb.append(undeterminedNote.trim()).append("\n\n");
++        }
+ 
+         sb.append("## 二、Playbook 偏离风险\n\n");
+         if (playbookCount == 0) {
+diff --git a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+index 2edda97..433c193 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
++++ b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+@@ -147,8 +147,9 @@ public class LawRetrievalService {
+      * 根据问题检索相关法条
+      */
+     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
+-//        double floor = (minScore != null) ? minScore : 0.4;
+-        double floor = 0f;
++        // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
++        // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
++        double floor = (minScore != null) ? minScore : 0.4;
+ 
+         String articleNo = extractArticleNo(query);
+         String rawLawName = extractLawName(query);
+diff --git a/src/main/java/com/zlh/aiagent/service/law/PlaybookRuleReviewer.java b/src/main/java/com/zlh/aiagent/service/law/PlaybookRuleReviewer.java
+index 8ded029..01afada 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/PlaybookRuleReviewer.java
++++ b/src/main/java/com/zlh/aiagent/service/law/PlaybookRuleReviewer.java
+@@ -10,8 +10,11 @@ import lombok.extern.slf4j.Slf4j;
+ import java.nio.charset.StandardCharsets;
+ import java.security.MessageDigest;
+ import java.util.ArrayList;
++import java.util.Collections;
+ import java.util.Comparator;
++import java.util.IdentityHashMap;
+ import java.util.List;
++import java.util.Set;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ 
+@@ -220,6 +223,35 @@ public final class PlaybookRuleReviewer {
+         return n;
+     }
+ 
++    /**
++     * 找出“清单里有、模型没返回”的规则（覆盖度校验用）。
++     *
++     * <p>按规则对象引用比对——{@link #parse} 时 {@code j.rule} 直接取自传入的 rules，
++     * 因此引用相等即代表该规则已被判定，比按编号比对更可靠（不受模型行号错乱影响）。</p>
++     *
++     * @return 未被判定的规则子集；全部判定过时返回空列表
++     */
++    public static List<PlaybookRule> findMissing(List<PlaybookRule> rules, List<Judgement> judgements) {
++        if (rules == null || rules.isEmpty()) {
++            return List.of();
++        }
++        Set<PlaybookRule> judged = Collections.newSetFromMap(new IdentityHashMap<>());
++        if (judgements != null) {
++            for (Judgement j : judgements) {
++                if (j != null && j.rule != null) {
++                    judged.add(j.rule);
++                }
++            }
++        }
++        List<PlaybookRule> missing = new ArrayList<>();
++        for (PlaybookRule r : rules) {
++            if (!judged.contains(r)) {
++                missing.add(r);
++            }
++        }
++        return missing;
++    }
++
+     // ============================ 内部工具 ============================
+ 
+     private static Integer readIndex(JSONObject o) {

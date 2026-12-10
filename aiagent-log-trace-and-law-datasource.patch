@@ -1,0 +1,1603 @@
+diff --git a/src/main/java/com/zlh/aiagent/config/LawApiProperties.java b/src/main/java/com/zlh/aiagent/config/LawApiProperties.java
+new file mode 100644
+index 0000000..bf61060
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/config/LawApiProperties.java
+@@ -0,0 +1,61 @@
++package com.zlh.aiagent.config;
++
++import lombok.Data;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.stereotype.Component;
++
++/**
++ * 法务检索数据源配置（前缀 {@code agent.law}）。
++ *
++ * <p>本地 Milvus 向量库是基线数据源，始终启用；华宇元典与北大法宝需显式
++ * 打开 {@code enabled} 并配置密钥后才参与聚合，默认全部关闭，
++ * 因此新代码在未配密钥时行为与改造前完全一致。</p>
++ */
++@Data
++@Component
++@ConfigurationProperties(prefix = "agent.law")
++public class LawApiProperties {
++
++    /** 本地 Milvus 向量库数据源开关。 */
++    private boolean localMilvus = true;
++
++    /** 本地数据源名（用于日志）。 */
++    private String localName = "local";
++
++    /** 聚合后的最终返回条数上限（0 表示沿用调用方 topK）。 */
++    private int aggregateTopK = 0;
++
++    private Yuandian yuandian = new Yuandian();
++
++    private Pkulaw pkulaw = new Pkulaw();
++
++    /** 华宇元典开放平台配置。 */
++    @Data
++    public static class Yuandian {
++        private boolean enabled = false;
++        private String name = "yuandian";
++        private String baseUrl = "https://open.chineselaw.com";
++        private String apiKey = "";
++        /** 法条关键词检索路径（以开放平台文档为准）。 */
++        private String searchPath = "/search/rh_ft_search";
++        /** 法条详情路径（按 id 或“法规名 + 条号”取全文）。 */
++        private String detailPath = "/search/rh_ft_detail";
++        private int topK = 10;
++        private long timeoutMs = 8000;
++        /** 无分数返回时，首条命中的基准分（按名次递减）。 */
++        private double baseScore = 0.55;
++    }
++
++    /** 北大法宝配置（企业 API 走 HTTP；MCP 网关形态另在 MCP 客户端侧配置）。 */
++    @Data
++    public static class Pkulaw {
++        private boolean enabled = false;
++        private String name = "pkulaw";
++        private String baseUrl = "https://apim-gateway.pkulaw.com";
++        private String token = "";
++        private String searchPath = "/law/search_article";
++        private int topK = 10;
++        private long timeoutMs = 8000;
++        private double baseScore = 0.55;
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/controller/ChatController.java b/src/main/java/com/zlh/aiagent/controller/ChatController.java
+index 3da37b0..3b15dff 100644
+--- a/src/main/java/com/zlh/aiagent/controller/ChatController.java
++++ b/src/main/java/com/zlh/aiagent/controller/ChatController.java
+@@ -11,6 +11,7 @@ import com.zlh.aiagent.service.common.CodeAgentLoopService;
+ import com.zlh.aiagent.service.common.SessionManager;
+ import com.zlh.aiagent.tools.AgentTools;
+ import com.zlh.aiagent.utils.CancellationToken;
++import com.zlh.aiagent.utils.MdcContext;
+ import dev.langchain4j.agent.tool.ToolExecutionRequest;
+ import io.github.resilience4j.ratelimiter.RateLimiter;
+ import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
+@@ -151,7 +152,9 @@ public class ChatController {
+         }
+ 
+         String finalSessionId1 = sessionId;
+-        new Thread(() -> {
++        // 用 MdcContext.wrap 包装：在请求线程（此处）即快照 MDC，SSE 子线程执行时恢复，
++        // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId
++        new Thread(MdcContext.wrap(() -> {
+             try {
+                 agentLoopService.streamExecute(finalSessionId, message, new IAgentStreamCallback() {
+                     private final ObjectMapper mapper = new ObjectMapper();
+@@ -225,7 +228,7 @@ public class ChatController {
+                 } catch (Exception ignore) {}
+                 emitter.complete();
+             }
+-        }, "sse-chat-" + finalSessionId).start();
++        }), "sse-chat-" + finalSessionId).start();
+ 
+         return emitter;
+     }
+diff --git a/src/main/java/com/zlh/aiagent/controller/GlobalExceptionHandler.java b/src/main/java/com/zlh/aiagent/controller/GlobalExceptionHandler.java
+index 1feac58..a32ae7c 100644
+--- a/src/main/java/com/zlh/aiagent/controller/GlobalExceptionHandler.java
++++ b/src/main/java/com/zlh/aiagent/controller/GlobalExceptionHandler.java
+@@ -1,6 +1,7 @@
+ package com.zlh.aiagent.controller;
+ 
+ import com.zlh.aiagent.data.common.http.AgentResponse;
++import com.zlh.aiagent.utils.MdcContext;
+ import lombok.extern.slf4j.Slf4j;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
+@@ -27,8 +28,10 @@ public class GlobalExceptionHandler {
+     /** 兜底：不向前端暴露内部堆栈 */
+     @ExceptionHandler(Exception.class)
+     public ResponseEntity handleOther(Exception e) {
+-        log.error("请求处理失败", e);
+-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error", "服务内部错误，请稍后重试");
++        String traceId = MdcContext.traceId();
++        log.error("请求处理失败 traceId={}", traceId, e);
++        return build(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error",
++                "服务内部错误，请稍后重试（traceId=" + traceId + "）");
+     }
+ 
+     private ResponseEntity build(HttpStatus status, String code, String message) {
+diff --git a/src/main/java/com/zlh/aiagent/data/law/LawQuery.java b/src/main/java/com/zlh/aiagent/data/law/LawQuery.java
+new file mode 100644
+index 0000000..0009dc9
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/data/law/LawQuery.java
+@@ -0,0 +1,51 @@
++package com.zlh.aiagent.data.law;
++
++import lombok.Builder;
++import lombok.Data;
++
++/**
++ * 统一的法条检索查询参数。
++ *
++ * <p>屏蔽各数据源（本地向量库 / 华宇元典 / 北大法宝）的字段差异：
++ * 聚合器把用户（或模型）的自然语言查询归一化成 {@link LawQuery}，
++ * 各数据源自行决定用哪些字段、如何映射到自身接口参数。</p>
++ */
++@Data
++@Builder
++public class LawQuery {
++
++    /** 原始查询词（自然语言）。 */
++    private String keyword;
++
++    /** 从查询里抽出的精确条号（可选），如 "第二百九十一条"。 */
++    private String articleNo;
++
++    /** 从查询里抽出的精确法名（可选）。 */
++    private String lawName;
++
++    /** 期望返回条数。 */
++    private int topK;
++
++    /** 最低分数阈值（本地向量库用；远端数据源可忽略）。 */
++    private Double minScore;
++
++    /**
++     * 是否宽召回模式（查询带条号或法名时置 true）。
++     * <p>本地向量库据此放宽分数下限并扩大召回，与原实现口径保持一致。</p>
++     */
++    private boolean broadSearch;
++
++    // ==================== 远端数据源可用到的过滤维度 ====================
++
++    /** 效力状态过滤（可选）：current 现行有效 / repealed 已废止 / pending 尚未生效。 */
++    private String validityStatus;
++
++    /** 地域过滤（可选）。 */
++    private String region;
++
++    /** 发布日期起（可选，yyyy-MM-dd）。 */
++    private String dateFrom;
++
++    /** 发布日期止（可选，yyyy-MM-dd）。 */
++    private String dateTo;
++}
+diff --git a/src/main/java/com/zlh/aiagent/instances/ILawDataSource.java b/src/main/java/com/zlh/aiagent/instances/ILawDataSource.java
+new file mode 100644
+index 0000000..0c1c1e2
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/instances/ILawDataSource.java
+@@ -0,0 +1,29 @@
++package com.zlh.aiagent.instances;
++
++import com.zlh.aiagent.data.law.LawQuery;
++import com.zlh.aiagent.data.law.RetrievedClause;
++
++import java.util.List;
++
++/**
++ * 法条数据源抽象。
++ *
++ * <p>本地 Milvus 向量库、华宇元典开放平台、北大法宝等实现同一接口，
++ * 由 {@code LawRetrievalService} 统一聚合，切换 / 新增数据源不需要改动主链路。</p>
++ *
++ * <p>实现约定：检索失败不要向外抛导致主链路中断——推荐由实现内部捕获并返回空列表，
++ * 或抛出后由聚合器容错；但无论如何，<b>单源失败不得影响其他源的召回</b>。</p>
++ */
++public interface ILawDataSource {
++
++    /** 数据源名（用于日志与排查），如 {@code local} / {@code yuandian} / {@code pkulaw}。 */
++    String name();
++
++    /** 是否启用：未启用或未配置密钥时返回 false，聚合器跳过。 */
++    default boolean enabled() {
++        return true;
++    }
++
++    /** 检索法条；返回 null 视为空结果。 */
++    List<RetrievedClause> search(LawQuery query);
++}
+diff --git a/src/main/java/com/zlh/aiagent/logging/McpNoiseFilter.java b/src/main/java/com/zlh/aiagent/logging/McpNoiseFilter.java
+new file mode 100644
+index 0000000..7b318e1
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/logging/McpNoiseFilter.java
+@@ -0,0 +1,37 @@
++package com.zlh.aiagent.logging;
++
++import ch.qos.logback.classic.spi.ILoggingEvent;
++import ch.qos.logback.core.filter.Filter;
++import ch.qos.logback.core.spi.FilterReply;
++
++/**
++ * MCP 心跳噪声过滤器（logback）。
++ *
++ * <p>MCP 客户端每 30 秒发一次 {@code ping} 保活，另有一次 {@code server/discover}
++ * 能力探测与一次 {@code notifications/initialized} 握手通知；这些报文在排查业务问题时
++ * 只是噪声（实测一次 45 分钟的运行里 96 条 MCP 报文中 93 条是 ping）。</p>
++ *
++ * <p>把本过滤器挂到控制台 / 文件 appender 上，即可丢弃上述三类报文，
++ * 同时保留 {@code initialize}、{@code tools/list}、{@code tools/call} 等有排查价值的报文。</p>
++ */
++public class McpNoiseFilter extends Filter<ILoggingEvent> {
++
++    @Override
++    public FilterReply decide(ILoggingEvent event) {
++        String msg;
++        try {
++            msg = event.getFormattedMessage();
++        } catch (Exception e) {
++            return FilterReply.NEUTRAL;
++        }
++        if (msg == null) {
++            return FilterReply.NEUTRAL;
++        }
++        if (msg.contains("ping")
++                || msg.contains("server/discover")
++                || msg.contains("notifications/initialized")) {
++            return FilterReply.DENY;
++        }
++        return FilterReply.NEUTRAL;
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/model/DeepSeekModel.java b/src/main/java/com/zlh/aiagent/model/DeepSeekModel.java
+index 45fb6ff..de1c397 100644
+--- a/src/main/java/com/zlh/aiagent/model/DeepSeekModel.java
++++ b/src/main/java/com/zlh/aiagent/model/DeepSeekModel.java
+@@ -9,6 +9,7 @@ import com.zlh.aiagent.enums.CallType;
+ import com.zlh.aiagent.instances.IStreamChatCallback;
+ import com.zlh.aiagent.recorder.TokenUsageRecorder;
+ import com.zlh.aiagent.utils.CancellationToken;
++import com.zlh.aiagent.utils.MdcContext;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+ import dev.langchain4j.agent.tool.ToolExecutionRequest;
+ import dev.langchain4j.agent.tool.ToolSpecification;
+@@ -221,6 +222,9 @@ public class DeepSeekModel implements ChatModel {
+         if (cancelToken != null) cancelToken.throwIfCancelled();
+         try {
+             JSONObject requestBody = buildChatRequestJson(chatRequest, callType, model, false);
++            // 模型请求原文落盘（messages 全量）：排查“模型到底看到的是什么”
++            log.info("[LLM] --> traceId={} model={} callType={} request={}",
++                    MdcContext.traceId(), model, callType, requestBody.toJSONString());
+             Request httpRequest = new Request.Builder()
+                     .url(apiUrl)
+                     .header("Authorization", "Bearer " + apiKey)
+@@ -262,9 +266,9 @@ public class DeepSeekModel implements ChatModel {
+                     throw new ModelUnavailableException("DeepSeek API error " + response.code() + ": " + body);
+                 }
+                 String responseBody = response.body() != null ? response.body().string() : "{}";
+-                if (log.isDebugEnabled()) {
+-                    log.debug("DeepSeek raw response(model={}): {}", model, responseBody);
+-                }
++                // 模型响应原文落盘，替代原先仅在 DEBUG 才可见的写法
++                log.info("[LLM] <-- traceId={} model={} response={}",
++                        MdcContext.traceId(), model, responseBody);
+                 return parseResponse(responseBody, callType, sessionId, model);
+             }
+         } catch (IOException e) {
+diff --git a/src/main/java/com/zlh/aiagent/service/common/CodeAgentLoopService.java b/src/main/java/com/zlh/aiagent/service/common/CodeAgentLoopService.java
+index 04872a5..9acc788 100644
+--- a/src/main/java/com/zlh/aiagent/service/common/CodeAgentLoopService.java
++++ b/src/main/java/com/zlh/aiagent/service/common/CodeAgentLoopService.java
+@@ -17,6 +17,7 @@ import com.zlh.aiagent.tools.AgentTools;
+ import com.zlh.aiagent.tools.ToolCallGuard;
+ import com.zlh.aiagent.tools.ToolCallTrace;
+ import com.zlh.aiagent.utils.CancellationToken;
++import com.zlh.aiagent.utils.ReviewTrace;
+ import dev.langchain4j.agent.tool.ToolExecutionRequest;
+ import dev.langchain4j.data.message.AiMessage;
+ import dev.langchain4j.data.message.ChatMessage;
+@@ -275,6 +276,9 @@ public class CodeAgentLoopService {
+     }
+ 
+     public String doExecute(String sessionId, String userMessage, CancellationToken cancelToken) {
++        // 全链路追溯：复用 TraceIdFilter 在请求线程写入的 traceId，
++        // 后续模型 / 工具 / 检索 / MCP 的埋点都会挂到同一条 trace 上
++        boolean traceBegun = ensureTrace("agent-chat");
+         log.info("Agent 开始执行: session={}, message={}", sessionId, userMessage);
+         long startTime = System.currentTimeMillis();
+ 
+@@ -294,7 +298,10 @@ public class CodeAgentLoopService {
+             //    assistant.chat 走 AiServices 内部链，不会直接走我们的 doChat(token) 重载——
+             //    因此同步路径的取消是"轮询式"的：规划前、压缩前、反思前等节点检查。
+             //    如果需要细粒度中断同步工具循环，必须改走流式工具循环（C-3 下一阶段）。
++            long modelStart = ReviewTrace.mark();
+             String response = assistant.chat(sessionId, finalUserMessage);
++            ReviewTrace.span("model_chat", modelStart, "session", sessionId,
++                    "len", response == null ? 0 : response.length());
+ 
+             checkCancelled(cancelToken);
+ 
+@@ -324,15 +331,32 @@ public class CodeAgentLoopService {
+ 
+         } catch (CancellationToken.CancelledException ce) {
+             log.info("会话 {} 执行被取消，不持久化本轮结果", sessionId);
++            ReviewTrace.event("cancelled", "session", sessionId, "path", "sync");
+             throw ce;
+         } catch (Exception e) {
+             log.error("Agent 执行异常", e);
++            ReviewTrace.error("doExecute", e, "session", sessionId);
+             return "Agent 执行失败: " + e.getMessage() + "\n\n建议: " + getRecoverySuggestion(e);
+         } finally {
++            if (traceBegun) {
++                ReviewTrace.end("session", sessionId, "path", "sync");
++            }
+             cleanupPendingContext(sessionId);
+         }
+     }
+ 
++    /**
++     * 确保当前线程有一条追溯上下文：已存在（如嵌套调用）则复用不新建，
++     * 返回是否由本次调用开启，供 finally 中对称地结束，避免误关父链路。
++     */
++    private boolean ensureTrace(String scene) {
++        if (ReviewTrace.active()) {
++            return false;
++        }
++        ReviewTrace.begin(scene);
++        return true;
++    }
++
+     //endregion
+ 
+     //region 【F】复杂任务计划 → 工作记忆步骤
+@@ -612,6 +636,9 @@ public class CodeAgentLoopService {
+     private void doStreamExecute(String sessionId, String userMessage,
+                                  IAgentStreamCallback callback,
+                                  CancellationToken cancelToken) {
++        // 全链路追溯：SSE 子线程里重新挂上 traceId（由 ChatController 透传进来），
++        // 使流式路径的模型 / 工具 / 检索埋点与请求入口同属一条 trace
++        boolean traceBegun = ensureTrace("agent-stream");
+         log.info("Agent 开始流式执行: session={}, message={}", sessionId, userMessage);
+ 
+         resetToolsForSession(sessionId);
+@@ -733,13 +760,18 @@ public class CodeAgentLoopService {
+ 
+         } catch (CancellationToken.CancelledException ce) {
+             log.info("流式会话 {} 执行被取消", sessionId);
++            ReviewTrace.event("cancelled", "session", sessionId, "path", "stream");
+             callback.onError(ce);
+             return;
+         } catch (Exception e) {
+             log.error("流式执行异常", e);
++            ReviewTrace.error("doStreamExecute", e, "session", sessionId);
+             callback.onError(e);
+             return;
+         } finally {
++            if (traceBegun) {
++                ReviewTrace.end("session", sessionId, "path", "stream");
++            }
+             cleanupPendingContext(sessionId);
+         }
+ 
+@@ -1062,6 +1094,8 @@ public class CodeAgentLoopService {
+             for (IIntentHandler handler : intentHandlers) {
+                 if (handler.matches(finalUserMessage)) {
+                     log.info("意图命中: handler={}", handler.getName());
++                    ReviewTrace.event("intent_hit", "session", sessionId,
++                            "handler", handler.getName());
+ 
+                     // 流式场景：若该意图声明了承接的子 Agent，则交给外层真流式执行（逐 token 下发）
+                     if (streamCallback != null) {
+diff --git a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+index f67600e..7903089 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
++++ b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+@@ -1,81 +1,47 @@
+ package com.zlh.aiagent.service.law;
+ 
++import com.zlh.aiagent.data.law.LawQuery;
+ import com.zlh.aiagent.data.law.RetrievedClause;
++import com.zlh.aiagent.instances.ILawDataSource;
+ import com.zlh.aiagent.utils.ReviewTrace;
+-import dev.langchain4j.data.document.Metadata;
+-import dev.langchain4j.data.embedding.Embedding;
+-import dev.langchain4j.data.segment.TextSegment;
+-import dev.langchain4j.model.embedding.EmbeddingModel;
+-import dev.langchain4j.store.embedding.EmbeddingSearchResult;
+-import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
+-import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
++import com.zlh.aiagent.utils.TraceRefs;
+ import lombok.extern.slf4j.Slf4j;
+ import org.springframework.beans.factory.annotation.Autowired;
+-import org.springframework.beans.factory.annotation.Qualifier;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.stereotype.Service;
+ 
++import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.List;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ 
+ /**
+- * 法务检索服务（从 Milvus 读 law_case_kb）。
++ * 法务检索服务（多数据源聚合器）。
+  *
+- * <p>【2026-11-21 第三轮】检索层升级：</p>
+- * <ol>
+- *   <li>透传新增的 effectiveDateType / validityStatus / documentType / practiceArea 四个元数据；</li>
+- *   <li>查询里出现条号（第X条）或明确法名（《…》/「XX法」）时，先扩大召回再按"精确匹配"加权重排。</li>
+- * </ol>
++ * <p>【历史沿革】本类最初直接从 Milvus 读 {@code law_case_kb}，依次做过五轮检索升级：
++ * 透传效力元数据、条号 / 法名扩召回、扩池解耦、法名正则收紧、查询-法名字面重合加权。
++ * 这些重排逻辑原样保留在下面的私有方法里。</p>
+  *
+- * <p>【2026-11-24 第四轮】法名抽取修复：</p>
++ * <p>【第七轮·数据源抽象】把"召回"与"重排"拆开：</p>
+  * <ol>
+- *   <li>裸法名正则新增"法典"后缀，并加单字负向断言，排除"法院 / 法官 / 法定 / 法律 / 法规"等非法律名；</li>
+- *   <li>新增 LAW_NAME_NOISE 过滤，含口语虚词的候选直接丢弃；</li>
+- *   <li>新增回标校验 verifyLawName：粗抽的法名必须能在召回候选的 lawName 里找到，否则判为误抽丢弃；</li>
+- *   <li>区分 broadMode 与 exactMode，非精确模式仍截回 topK 条，返回条数不变。</li>
++ *   <li>召回交给 {@link ILawDataSource} 的实现——本地 Milvus 向量库
++ *       （{@code LocalMilvusLawSource}）、华宇元典（{@code YuandianLawSource}）、
++ *       北大法宝（{@code PkulawLawSource}）；</li>
++ *   <li>本类只负责：抽条号 / 法名 → 逐源召回（单源失败降级） → 回标校验法名 →
++ *       统一加权重排 → 截回 topK；</li>
++ *   <li>当只启用本地数据源时，召回参数（fetchK、searchFloor）与返回顺序
++ *       与改造前完全一致，评测基线不受影响。</li>
+  * </ol>
+- *
+- * <p>【2026-11-26 第五轮】扩池解耦 + 法名正则收紧：</p>
+- * <ol>
+- *   <li>【核心】扩池（fetchK）不再依赖"是否抽到条号 / 法名"，改为对所有查询统一放大。
+- *       旧逻辑下"人身损害赔偿中残疾赔偿金怎么计算？"这类既无条号、又无法名的口语化提问只召回 topK 条，
+- *       期望法条只要在稠密或稀疏任一路排到第 6 名，就根本不进入融合，直接被淘汰。
+- *       RRF 是按各路名次融合的，只有把候选池拉大，靠后但在另一路靠前的切片才有机会进 Top5。</li>
+- *   <li>裸法名正则新增 (?<![违合非不司]) 负向后行断言，避免"个人信息被违法"里的"违法"被当成法名
+- *       （旧版本正是靠这个误抽凑巧触发了扩池，属于运气，不能依赖）。</li>
+- *   <li>非精确模式（无条号、也无经校验的法名）仍按原水位召回后截回 topK 条，返回条数不变。</li>
+- * </ol>
+- * <p>注意：普通语义查询（不带条号、不带明确法名）现在也会多召回候选再截回 topK，
+- * 融合结果的名次会随候选池变化，评测基线请以本轮结果为准重跑。</p>
+- *
+- * <p>【2026-11-26 第六轮】非精确查询也加法名重合加权：</p>
+- * <ol>
+- *   <li>【核心】此前只有 exactMode（查询带条号或经校验法名）才重排，占绝大多数的口语化提问
+- *       直接按融合原始分截回 topK。而 RRF 融合后只剩"名次分"（相邻名次约差 0.016），
+- *       查询与法名的字面重合信息在融合中丢失，导致《个人信息保护法》这类与查询字面
+- *       高度重合的专法，反而排在泛泛而谈的通用大法之后。</li>
+- *   <li>新增 overlapBonus：按"查询与法名剔除通用词后的最长公共子串长度"线性加权
+- *       （每字 0.02、上限 0.08），并扣减法名过长带来的信噪比衰减；对所有查询生效，
+- *       精确模式下再叠加条号 / 法名命中权重。</li>
+- *   <li>剔除"赔偿 / 责任 / 纠纷"这类通用词后再匹配，避免它们把国家赔偿法、
+- *       刑事赔偿解释等噪声法条一起抬上来。</li>
+- * </ol>
+- * <p>注意：本轮起非精确查询的返回顺序也会变化（原本是融合原始序），
+- * 评测基线请以本轮结果为准重跑。</p>
+  */
+ @Slf4j
+ @Service
+ @ConditionalOnProperty(name = "agent.domain.name", havingValue = "law")
+ public class LawRetrievalService {
+ 
+-    @Autowired
+-    @Qualifier("lawCaseEmbeddingStore")
+-    private MilvusV2EmbeddingStore contractStore;
+-
+-    @Autowired
+-    private EmbeddingModel embeddingModel;
++    /** 所有已注册的数据源：本地向量库始终在内，元典 / 法宝按配置条件装配。 */
++    @Autowired(required = false)
++    private List<ILawDataSource> lawDataSources;
+ 
+     /** 查询里的条号：第二百九十一条 */
+     private static final Pattern QUERY_ARTICLE = Pattern.compile("第[一二三四五六七八九十百千零]+条");
+@@ -103,10 +69,6 @@ public class LawRetrievalService {
+     /** 精确匹配加权重排的权重 */
+     private static final double ARTICLE_HIT_BONUS = 0.20;
+     private static final double LAW_NAME_HIT_BONUS = 0.10;
+-    /** 扩召回上限，避免一次拉太多低分项 */
+-    private static final int MAX_FETCH_K = 30;
+-    /** 扩召回倍数：fetchK = min(max(topK, topK * EXPAND_FACTOR), MAX_FETCH_K) */
+-    private static final int EXPAND_FACTOR = 6;
+ 
+     // ==================== 第六轮：查询-法名字面重合加权 ====================
+ 
+@@ -145,69 +107,60 @@ public class LawRetrievalService {
+                     + "|中华人民共和国|最高人民法院|最高人民检察院");
+ 
+     /**
+-     * 根据问题检索相关法条
++     * 根据问题检索相关法条（聚合所有已启用数据源后统一重排）。
+      */
+     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
+         long tSearch = System.currentTimeMillis();
+-        // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
++        // 恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
+         // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
+         double floor = (minScore != null) ? minScore : 0.4;
+ 
+         String articleNo = extractArticleNo(query);
+         String rawLawName = extractLawName(query);
+-
+-        // 条号 / 法名仍然用于后面的精确匹配重排，不再用来决定是否扩池
++        // 条号 / 法名用于后面的精确匹配重排，也用于告诉本地源放宽分数下限
+         boolean broadMode = articleNo != null || rawLawName != null;
+ 
+-        // 【第五轮·核心改动】扩池对所有查询生效：
+-        // 旧写法 fetchK = broadMode ? min(topK*6, 30) : topK，
+-        // 让"人身损害赔偿…怎么计算"这类无条号无法名的提问只召回 5 条，
+-        // RRF 融合前候选池就太小，靠后但在另一路靠前的切片根本没机会进来。
+-        int fetchK = Math.min(Math.max(topK, topK * EXPAND_FACTOR), MAX_FETCH_K);
+-        double searchFloor = broadMode ? Math.max(floor - 0.15, 0.2) : floor;
++        List<ILawDataSource> sources = (lawDataSources == null) ? List.of() : lawDataSources;
+ 
+-        Embedding emb = embeddingModel.embed(query).content();
+-        MilvusV2EmbeddingSearchRequest req = MilvusV2EmbeddingSearchRequest.milvusBuilder()
+-                .queryEmbedding(emb)        // 稠密向量，走向量路
+-                .query(query)               // 原始文本，走 BM25 路
+-                .maxResults(fetchK)
+-                .minScore(searchFloor)
++        LawQuery lawQuery = LawQuery.builder()
++                .keyword(query)
++                .articleNo(articleNo)
++                .lawName(rawLawName)
++                .topK(topK)
++                .minScore(floor)
++                .broadSearch(broadMode)
+                 .build();
+ 
+-        EmbeddingSearchResult<TextSegment> result = contractStore.search(req);
+-
+-        List<RetrievedClause> clauses = result.matches().stream()
+-                .map(m -> {
+-                    Metadata meta = m.embedded().metadata();
+-                    return new RetrievedClause(
+-                            m.embedded().text(),
+-                            meta.getString("lawName"),
+-                            meta.getString("articleNo"),
+-                            meta.getString("chapter"),
+-                            meta.getString("sourceUrl"),
+-                            m.score(),
+-                            meta.getString("docType"),
+-                            meta.getString("effectiveDate"),
+-                            meta.getString("effectiveDateType"),
+-                            meta.getString("validityStatus"),
+-                            meta.getString("documentType"),
+-                            meta.getString("practiceArea")
+-                    );
+-                })
+-                .toList();
++        // 逐源召回：任何单源异常都被降级处理，不影响其他源与主链路
++        List<RetrievedClause> candidates = new ArrayList<>();
++        for (ILawDataSource src : sources) {
++            if (src == null || !src.enabled()) {
++                continue;
++            }
++            try {
++                List<RetrievedClause> part = src.search(lawQuery);
++                if (part != null && !part.isEmpty()) {
++                    candidates.addAll(part);
++                    log.debug("数据源 {} 召回 {} 条", src.name(), part.size());
++                }
++            } catch (Exception e) {
++                log.warn("数据源 {} 检索失败，已降级: {}", src.name(), e.getMessage());
++                ReviewTrace.error("检索·源失败", e, "source", src.name(), "query", query);
++            }
++        }
+ 
+         // 回标校验：粗抽的法名必须能在召回候选的 lawName 里找到，否则视为误抽
+-        String lawName = verifyLawName(rawLawName, articleNo, clauses);
++        String lawName = verifyLawName(rawLawName, articleNo, candidates);
+         // 只有查询带条号或经校验的法名时才启用精确匹配重排
+         boolean exactMode = articleNo != null || lawName != null;
+ 
+-        log.info("法务检索: query={}, topK={}, fetchK={}, exactMode={}, articleNo={}, lawName={}",
+-                query, topK, fetchK, exactMode, articleNo, lawName);
++        log.info("法务检索: query={}, topK={}, sources={}, candidates={}, exactMode={}, articleNo={}, lawName={}",
++                query, topK, sources.size(), candidates.size(), exactMode, articleNo, lawName);
+ 
+-        // 【第六轮】不再区分精确 / 非精确：非精确查询也按"查询-法名字面重合"重排，
++        // 不再区分精确 / 非精确：非精确查询也按"查询-法名字面重合"重排，
+         // 精确查询在此基础上再叠加条号 / 法名命中权重。
+         // 重合度全为 0 时 boost 退化为原始 score，等价于原序（sorted 稳定）。
+-        List<RetrievedClause> ranked = clauses.stream()
++        List<RetrievedClause> ranked = candidates.stream()
+                 .sorted(Comparator.comparingDouble(
+                         (RetrievedClause c) -> boost(c, query, articleNo, lawName)).reversed())
+                 .limit(topK)
+@@ -220,39 +173,13 @@ public class LawRetrievalService {
+                         overlapBonus(query, c.getLawName()), boost(c, query, articleNo, lawName));
+             }
+         }
+-        // 【全链路追溯】向量检索环节：候选数、命中数、逐条明细（限 12 条），用于定位 topK 截断抖动
+-        ReviewTrace.span("检索·向量", tSearch, "query", query, "topK", topK, "fetchK", fetchK,
+-                "exactMode", exactMode, "candidates", clauses.size(), "hits", ranked.size(),
+-                "refs", refBrief(ranked));
++        // 【全链路追溯】检索环节：数据源数、候选数、命中数、逐条明细（限 12 条），用于定位截断抖动
++        ReviewTrace.span("检索·聚合", tSearch, "query", query, "topK", topK, "sources", sources.size(),
++                "candidates", candidates.size(), "hits", ranked.size(),
++                "exactMode", exactMode, "refs", TraceRefs.refBrief(ranked));
+         return ranked;
+     }
+ 
+-    /** 追溯辅助：把重排结果拼成“法名 条号(分数)”短串（限 12 条）。 */
+-    private static String refBrief(List<RetrievedClause> list) {
+-        if (list == null || list.isEmpty()) {
+-            return "";
+-        }
+-        StringBuilder sb = new StringBuilder();
+-        int n = 0;
+-        for (RetrievedClause c : list) {
+-            if (c == null) {
+-                continue;
+-            }
+-            if (n >= 12) {
+-                sb.append("|…");
+-                break;
+-            }
+-            if (n > 0) {
+-                sb.append("|");
+-            }
+-            sb.append(c.getLawName() == null ? "" : c.getLawName())
+-                    .append(" ").append(c.getArticleNo() == null ? "" : c.getArticleNo())
+-                    .append("(").append(String.format("%.3f", c.getScore())).append(")");
+-            n++;
+-        }
+-        return sb.toString();
+-    }
+-
+     /**
+      * 综合加权：查询-法名字面重合（第六轮，所有查询生效）
+      * + 命中查询里的条号 +0.20 + 命中法名 +0.10（精确模式）。
+diff --git a/src/main/java/com/zlh/aiagent/service/law/source/LawHttpSupport.java b/src/main/java/com/zlh/aiagent/service/law/source/LawHttpSupport.java
+new file mode 100644
+index 0000000..0233591
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/service/law/source/LawHttpSupport.java
+@@ -0,0 +1,101 @@
++package com.zlh.aiagent.service.law.source;
++
++import com.alibaba.fastjson2.JSON;
++import com.alibaba.fastjson2.JSONArray;
++import com.alibaba.fastjson2.JSONObject;
++import okhttp3.MediaType;
++import okhttp3.OkHttpClient;
++import okhttp3.Request;
++import okhttp3.RequestBody;
++import okhttp3.Response;
++
++import java.time.Duration;
++
++/**
++ * 法务第三方数据源共用的 HTTP 助手：POST JSON、鉴权头、错误归一化、字段容错取值。
++ *
++ * <p>外部平台尚未稳定对接时，字段名可能随文档调整；本类提供“多候选字段名”的容错取值，
++ * 避免因某个字段缺失而整体解析失败。</p>
++ */
++final class LawHttpSupport {
++
++    private LawHttpSupport() {
++    }
++
++    static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
++
++    /**
++     * POST 一个 JSON 请求体，返回解析后的 JSON 对象；非 2xx 抛出异常由聚合器容错。
++     */
++    static JSONObject postJson(OkHttpClient client, String url, JSONObject payload,
++                               String headerName, String headerValue, long timeoutMs) throws Exception {
++        Request.Builder rb = new Request.Builder()
++                .url(url)
++                .post(RequestBody.create(payload.toJSONString(), JSON_TYPE))
++                .header("Content-Type", "application/json")
++                .header("Accept", "application/json");
++        if (headerName != null && headerValue != null && !headerValue.isBlank()) {
++            rb.header(headerName, headerValue);
++        }
++        OkHttpClient callClient = client.newBuilder()
++                .readTimeout(Duration.ofMillis(Math.max(timeoutMs, 1000L)))
++                .build();
++        try (Response resp = callClient.newCall(rb.build()).execute()) {
++            String body = resp.body() != null ? resp.body().string() : "";
++            if (!resp.isSuccessful()) {
++                throw new IllegalStateException("HTTP " + resp.code() + ": " + truncate(body, 300));
++            }
++            if (body.isBlank()) {
++                return new JSONObject();
++            }
++            return JSON.parseObject(body);
++        }
++    }
++
++    /** 按候选 key 依次查找第一个 JSONArray（兼容 data / items / list / result 等命名）。 */
++    static JSONArray firstArray(JSONObject o, String... keys) {
++        if (o == null || keys == null) {
++            return null;
++        }
++        for (String k : keys) {
++            Object v = o.get(k);
++            if (v instanceof JSONArray arr) {
++                return arr;
++            }
++            if (v instanceof JSONObject obj) {
++                // 兼容 {"data": {"items": [...]}} 这类一层嵌套
++                JSONArray nested = firstArray(obj, keys);
++                if (nested != null) {
++                    return nested;
++                }
++            }
++        }
++        return null;
++    }
++
++    /** 按候选 key 依次查找第一个非空字符串。 */
++    static String firstString(JSONObject o, String... keys) {
++        if (o == null || keys == null) {
++            return null;
++        }
++        for (String k : keys) {
++            Object v = o.get(k);
++            if (v == null) {
++                continue;
++            }
++            String s = String.valueOf(v).trim();
++            if (!s.isEmpty() && !"null".equals(s)) {
++                return s;
++            }
++        }
++        return null;
++    }
++
++    /** 截断长文本，避免整段正文灌进日志。 */
++    static String truncate(String s, int max) {
++        if (s == null) {
++            return "";
++        }
++        return s.length() > max ? s.substring(0, max) + "...(共 " + s.length() + " 字符)" : s;
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/service/law/source/LocalMilvusLawSource.java b/src/main/java/com/zlh/aiagent/service/law/source/LocalMilvusLawSource.java
+new file mode 100644
+index 0000000..10e1188
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/service/law/source/LocalMilvusLawSource.java
+@@ -0,0 +1,102 @@
++package com.zlh.aiagent.service.law.source;
++
++import com.zlh.aiagent.config.LawApiProperties;
++import com.zlh.aiagent.data.law.LawQuery;
++import com.zlh.aiagent.data.law.RetrievedClause;
++import com.zlh.aiagent.instances.ILawDataSource;
++import dev.langchain4j.data.document.Metadata;
++import dev.langchain4j.data.embedding.Embedding;
++import dev.langchain4j.data.segment.TextSegment;
++import dev.langchain4j.model.embedding.EmbeddingModel;
++import dev.langchain4j.store.embedding.EmbeddingSearchResult;
++import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingSearchRequest;
++import dev.langchain4j.store.embedding.milvus.v2.MilvusV2EmbeddingStore;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.beans.factory.annotation.Qualifier;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.stereotype.Component;
++
++import java.util.List;
++
++/**
++ * 本地向量库数据源。
++ *
++ * <p>把原 {@code LawRetrievalService} 里的 Milvus 混合检索（稠密向量 + BM25 文本路，
++ * 由 Milvus 侧做 RRF 融合）原样封装成 {@link ILawDataSource}：
++ * 只负责“召回”，不再做条号 / 法名加权重排——重排统一由聚合器负责，
++ * 以保证“只有本地一个源时结果与改造前一致”。</p>
++ */
++@Slf4j
++@Component
++@ConditionalOnProperty(name = "agent.domain.name", havingValue = "law")
++public class LocalMilvusLawSource implements ILawDataSource {
++
++    @Autowired
++    @Qualifier("lawCaseEmbeddingStore")
++    private MilvusV2EmbeddingStore lawCaseEmbeddingStore;
++
++    @Autowired
++    private EmbeddingModel embeddingModel;
++
++    @Autowired
++    private LawApiProperties props;
++
++    /** 扩召回倍数与上限：与原实现保持一致。 */
++    private static final int EXPAND_FACTOR = 6;
++    private static final int MAX_FETCH_K = 30;
++
++    @Override
++    public String name() {
++        return props.getLocalName();
++    }
++
++    @Override
++    public boolean enabled() {
++        return props.isLocalMilvus();
++    }
++
++    @Override
++    public List<RetrievedClause> search(LawQuery query) {
++        if (query == null || query.getKeyword() == null || query.getKeyword().isBlank()) {
++            return List.of();
++        }
++        String keyword = query.getKeyword();
++        int topK = query.getTopK() > 0 ? query.getTopK() : 5;
++        double floor = query.getMinScore() != null ? query.getMinScore() : 0.4;
++
++        // 扩池对所有查询生效：候选池太小的话，RRF 融合前靠后但在另一路靠前的切片根本没机会进来。
++        int fetchK = Math.min(Math.max(topK, topK * EXPAND_FACTOR), MAX_FETCH_K);
++        double searchFloor = query.isBroadSearch() ? Math.max(floor - 0.15, 0.2) : floor;
++
++        Embedding emb = embeddingModel.embed(keyword).content();
++        MilvusV2EmbeddingSearchRequest req = MilvusV2EmbeddingSearchRequest.milvusBuilder()
++                .queryEmbedding(emb)   // 稠密向量，走向量路
++                .query(keyword)        // 原始文本，走 BM25 路
++                .maxResults(fetchK)
++                .minScore(searchFloor)
++                .build();
++
++        EmbeddingSearchResult<TextSegment> result = lawCaseEmbeddingStore.search(req);
++
++        return result.matches().stream()
++                .map(m -> {
++                    Metadata meta = m.embedded().metadata();
++                    return new RetrievedClause(
++                            m.embedded().text(),
++                            meta.getString("lawName"),
++                            meta.getString("articleNo"),
++                            meta.getString("chapter"),
++                            meta.getString("sourceUrl"),
++                            m.score(),
++                            meta.getString("docType"),
++                            meta.getString("effectiveDate"),
++                            meta.getString("effectiveDateType"),
++                            meta.getString("validityStatus"),
++                            meta.getString("documentType"),
++                            meta.getString("practiceArea")
++                    );
++                })
++                .toList();
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/service/law/source/PkulawLawSource.java b/src/main/java/com/zlh/aiagent/service/law/source/PkulawLawSource.java
+new file mode 100644
+index 0000000..0f9552a
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/service/law/source/PkulawLawSource.java
+@@ -0,0 +1,153 @@
++package com.zlh.aiagent.service.law.source;
++
++import com.alibaba.fastjson2.JSONArray;
++import com.alibaba.fastjson2.JSONObject;
++import com.zlh.aiagent.config.LawApiProperties;
++import com.zlh.aiagent.data.law.LawQuery;
++import com.zlh.aiagent.data.law.RetrievedClause;
++import com.zlh.aiagent.instances.ILawDataSource;
++import com.zlh.aiagent.utils.ReviewTrace;
++import com.zlh.aiagent.utils.TraceRefs;
++import lombok.extern.slf4j.Slf4j;
++import okhttp3.OkHttpClient;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.stereotype.Component;
++
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * 北大法宝数据源（企业 API 形态）。
++ *
++ * <p>法宝对外有两种接入形态：
++ * <ul>
++ *   <li>MCP 网关：{@code https://apim-gateway.pkulaw.com}，Header 用
++ *       {@code Authorization: Bearer <Token>}，工具含 {@code search_article} /
++ *       {@code get_article} / {@code search_case} 等；此形态建议挂到 MCP 客户端，
++ *       由模型自主调用，不经过本类。</li>
++ *   <li>企业 API：商务开通后拿到 REST 接口，即本类实现——与元典同构，
++ *       只需把结果归一化为 {@link RetrievedClause}。</li>
++ * </ul>
++ *
++ * <p>无论走哪种形态，都经 {@link ILawDataSource} 汇入聚合器，主链路代码无需再改。</p>
++ */
++@Slf4j
++@Component
++@ConditionalOnProperty(name = "agent.law.pkulaw.enabled", havingValue = "true")
++public class PkulawLawSource implements ILawDataSource {
++
++    @Autowired
++    private LawApiProperties props;
++
++    private final OkHttpClient client = new OkHttpClient.Builder()
++            .connectTimeout(Duration.ofSeconds(5))
++            .readTimeout(Duration.ofSeconds(10))
++            .writeTimeout(Duration.ofSeconds(5))
++            .build();
++
++    @Override
++    public String name() {
++        return props.getPkulaw().getName();
++    }
++
++    @Override
++    public boolean enabled() {
++        LawApiProperties.Pkulaw cfg = props.getPkulaw();
++        return cfg.isEnabled() && cfg.getToken() != null && !cfg.getToken().isBlank();
++    }
++
++    @Override
++    public List<RetrievedClause> search(LawQuery query) {
++        LawApiProperties.Pkulaw cfg = props.getPkulaw();
++        if (!enabled() || query == null || query.getKeyword() == null || query.getKeyword().isBlank()) {
++            return List.of();
++        }
++        long start = System.currentTimeMillis();
++
++        JSONObject payload = new JSONObject();
++        payload.put("query", query.getKeyword());
++        if (query.getArticleNo() != null) {
++            payload.put("articleNo", query.getArticleNo());
++        }
++        if (query.getLawName() != null) {
++            payload.put("lawName", query.getLawName());
++        }
++        payload.put("pageSize", query.getTopK() > 0 ? query.getTopK() : cfg.getTopK());
++        if (query.getValidityStatus() != null) {
++            payload.put("effectiveness", query.getValidityStatus());
++        }
++        if (query.getRegion() != null) {
++            payload.put("region", query.getRegion());
++        }
++        if (query.getDateFrom() != null) {
++            payload.put("startDate", query.getDateFrom());
++        }
++        if (query.getDateTo() != null) {
++            payload.put("endDate", query.getDateTo());
++        }
++
++        String url = trimSlash(cfg.getBaseUrl()) + cfg.getSearchPath();
++        JSONObject resp;
++        try {
++            resp = LawHttpSupport.postJson(client, url, payload,
++                    "Authorization", "Bearer " + cfg.getToken(), cfg.getTimeoutMs());
++        } catch (Exception e) {
++            log.warn("法宝检索失败: keyword={}, err={}", query.getKeyword(), e.getMessage());
++            ReviewTrace.error("检索·法宝", e, "keyword", query.getKeyword());
++            throw e;
++        }
++
++        List<RetrievedClause> clauses = parse(resp, cfg);
++        log.info("法宝检索: keyword={}, 命中={}, cost={}ms",
++                query.getKeyword(), clauses.size(), System.currentTimeMillis() - start);
++        ReviewTrace.span("检索·法宝", start, "keyword", query.getKeyword(),
++                "hits", clauses.size(), "refs", TraceRefs.refBrief(clauses));
++        return clauses;
++    }
++
++    /** 容错解析：兼容 data / result / lawList 等结果容器与多候选字段名。 */
++    private List<RetrievedClause> parse(JSONObject resp, LawApiProperties.Pkulaw cfg) {
++        JSONArray arr = LawHttpSupport.firstArray(resp, "data", "items", "lawList", "result", "results");
++        if (arr == null || arr.isEmpty()) {
++            return List.of();
++        }
++        int limit = cfg.getTopK() > 0 ? cfg.getTopK() : 10;
++        List<RetrievedClause> out = new ArrayList<>();
++        int n = 0;
++        for (int i = 0; i < arr.size() && n < limit; i++) {
++            JSONObject o = arr.getJSONObject(i);
++            if (o == null) {
++                continue;
++            }
++            String content = LawHttpSupport.firstString(o, "content", "text", "articleContent", "provision");
++            String lawName = LawHttpSupport.firstString(o, "lawName", "lawTitle", "title", "name");
++            String articleNo = LawHttpSupport.firstString(o, "articleNo", "article", "clauseNo", "number");
++            String chapter = LawHttpSupport.firstString(o, "chapter", "chapterTitle");
++            String sourceUrl = LawHttpSupport.firstString(o, "sourceUrl", "url", "link");
++            String validity = LawHttpSupport.firstString(o, "validityStatus", "effectiveness", "status");
++            String effectiveDate = LawHttpSupport.firstString(o, "effectiveDate", "publishDate", "date");
++            String practiceArea = LawHttpSupport.firstString(o, "practiceArea", "field");
++            if (content == null && lawName == null) {
++                continue;
++            }
++            double score = Math.max(0.2, cfg.getBaseScore() - n * 0.02);
++            out.add(new RetrievedClause(content, lawName, articleNo, chapter, sourceUrl, score,
++                    "law", effectiveDate, null, validity, "law", practiceArea));
++            n++;
++        }
++        return out;
++    }
++
++    private static String trimSlash(String url) {
++        if (url == null) {
++            return "";
++        }
++        String u = url.trim();
++        while (u.endsWith("/")) {
++            u = u.substring(0, u.length() - 1);
++        }
++        return u;
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/service/law/source/YuandianLawSource.java b/src/main/java/com/zlh/aiagent/service/law/source/YuandianLawSource.java
+new file mode 100644
+index 0000000..d99dad5
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/service/law/source/YuandianLawSource.java
+@@ -0,0 +1,150 @@
++package com.zlh.aiagent.service.law.source;
++
++import com.alibaba.fastjson2.JSONArray;
++import com.alibaba.fastjson2.JSONObject;
++import com.zlh.aiagent.config.LawApiProperties;
++import com.zlh.aiagent.data.law.LawQuery;
++import com.zlh.aiagent.data.law.RetrievedClause;
++import com.zlh.aiagent.instances.ILawDataSource;
++import com.zlh.aiagent.utils.ReviewTrace;
++import com.zlh.aiagent.utils.TraceRefs;
++import lombok.extern.slf4j.Slf4j;
++import okhttp3.OkHttpClient;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.stereotype.Component;
++
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * 华宇元典开放平台数据源（HTTP 主链路）。
++ *
++ * <p>元典开放平台以 HTTP 接口对外，鉴权头 {@code X-API-Key}，按积分计费
++ * （检索类 5 积分 / 次、详情类 1 积分 / 次）。本类只做“检索 → 归一化为
++ * {@link RetrievedClause}”，不做重排，重排交由 {@code LawRetrievalService} 统一处理。</p>
++ *
++ * <p>元典另有“法律 MCP”形态（工具名如 {@code yuandian_rh_ft_search}）。
++ * 这里刻意走 HTTP 而非让模型自主调用 MCP：检索是可枚举、可计费的前置步骤，
++ * 走 HTTP 才能做缓存、预算控制与结果归一化。</p>
++ */
++@Slf4j
++@Component
++@ConditionalOnProperty(name = "agent.law.yuandian.enabled", havingValue = "true")
++public class YuandianLawSource implements ILawDataSource {
++
++    @Autowired
++    private LawApiProperties props;
++
++    private final OkHttpClient client = new OkHttpClient.Builder()
++            .connectTimeout(Duration.ofSeconds(5))
++            .readTimeout(Duration.ofSeconds(10))
++            .writeTimeout(Duration.ofSeconds(5))
++            .build();
++
++    @Override
++    public String name() {
++        return props.getYuandian().getName();
++    }
++
++    @Override
++    public boolean enabled() {
++        LawApiProperties.Yuandian cfg = props.getYuandian();
++        return cfg.isEnabled() && cfg.getApiKey() != null && !cfg.getApiKey().isBlank();
++    }
++
++    @Override
++    public List<RetrievedClause> search(LawQuery query) {
++        LawApiProperties.Yuandian cfg = props.getYuandian();
++        if (!enabled() || query == null || query.getKeyword() == null || query.getKeyword().isBlank()) {
++            return List.of();
++        }
++        long start = System.currentTimeMillis();
++
++        JSONObject payload = new JSONObject();
++        payload.put("keyword", query.getKeyword());
++        if (query.getArticleNo() != null) {
++            payload.put("articleNo", query.getArticleNo());
++        }
++        if (query.getLawName() != null) {
++            payload.put("lawName", query.getLawName());
++        }
++        payload.put("topK", query.getTopK() > 0 ? query.getTopK() : cfg.getTopK());
++        if (query.getValidityStatus() != null) {
++            payload.put("effectiveness", query.getValidityStatus());
++        }
++        if (query.getRegion() != null) {
++            payload.put("region", query.getRegion());
++        }
++        if (query.getDateFrom() != null) {
++            payload.put("startDate", query.getDateFrom());
++        }
++        if (query.getDateTo() != null) {
++            payload.put("endDate", query.getDateTo());
++        }
++
++        String url = trimSlash(cfg.getBaseUrl()) + cfg.getSearchPath();
++        JSONObject resp;
++        try {
++            resp = LawHttpSupport.postJson(client, url, payload,
++                    "X-API-Key", cfg.getApiKey(), cfg.getTimeoutMs());
++        } catch (Exception e) {
++            log.warn("元典检索失败: keyword={}, err={}", query.getKeyword(), e.getMessage());
++            ReviewTrace.error("检索·元典", e, "keyword", query.getKeyword());
++            throw e; // 交由聚合器容错，单源失败不影响本地数据源召回
++        }
++
++        List<RetrievedClause> clauses = parse(resp, cfg);
++        log.info("元典检索: keyword={}, 命中={}, cost={}ms",
++                query.getKeyword(), clauses.size(), System.currentTimeMillis() - start);
++        ReviewTrace.span("检索·元典", start, "keyword", query.getKeyword(),
++                "hits", clauses.size(), "refs", TraceRefs.refBrief(clauses));
++        return clauses;
++    }
++
++    /** 容错解析：字段名按多候选兼容，缺 content 与 lawName 的条目直接丢弃。 */
++    private List<RetrievedClause> parse(JSONObject resp, LawApiProperties.Yuandian cfg) {
++        JSONArray arr = LawHttpSupport.firstArray(resp, "data", "items", "list", "result", "results", "laws");
++        if (arr == null || arr.isEmpty()) {
++            return List.of();
++        }
++        int limit = cfg.getTopK() > 0 ? cfg.getTopK() : 10;
++        List<RetrievedClause> out = new ArrayList<>();
++        int n = 0;
++        for (int i = 0; i < arr.size() && n < limit; i++) {
++            JSONObject o = arr.getJSONObject(i);
++            if (o == null) {
++                continue;
++            }
++            String content = LawHttpSupport.firstString(o, "content", "text", "articleText", "provision");
++            String lawName = LawHttpSupport.firstString(o, "lawName", "lawTitle", "title", "name");
++            String articleNo = LawHttpSupport.firstString(o, "articleNo", "article", "clauseNo", "number");
++            String chapter = LawHttpSupport.firstString(o, "chapter", "chapterTitle");
++            String sourceUrl = LawHttpSupport.firstString(o, "sourceUrl", "url", "link");
++            String validity = LawHttpSupport.firstString(o, "validityStatus", "effectiveness", "status");
++            String effectiveDate = LawHttpSupport.firstString(o, "effectiveDate", "publishDate", "date");
++            String practiceArea = LawHttpSupport.firstString(o, "practiceArea", "field");
++            if (content == null && lawName == null) {
++                continue;
++            }
++            // 元典检索不返回相关度分数：按名次递减给分，使远端结果可与本地结果同池排序
++            double score = Math.max(0.2, cfg.getBaseScore() - n * 0.02);
++            out.add(new RetrievedClause(content, lawName, articleNo, chapter, sourceUrl, score,
++                    "law", effectiveDate, null, validity, "law", practiceArea));
++            n++;
++        }
++        return out;
++    }
++
++    private static String trimSlash(String url) {
++        if (url == null) {
++            return "";
++        }
++        String u = url.trim();
++        while (u.endsWith("/")) {
++            u = u.substring(0, u.length() - 1);
++        }
++        return u;
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/tools/McpToolInvoker.java b/src/main/java/com/zlh/aiagent/tools/McpToolInvoker.java
+index 2ced6d7..2e9e395 100644
+--- a/src/main/java/com/zlh/aiagent/tools/McpToolInvoker.java
++++ b/src/main/java/com/zlh/aiagent/tools/McpToolInvoker.java
+@@ -3,6 +3,7 @@ package com.zlh.aiagent.tools;
+ import com.alibaba.fastjson2.JSONArray;
+ import com.alibaba.fastjson2.JSONObject;
+ import com.zlh.aiagent.instances.IMcpToolInvoker;
++import com.zlh.aiagent.utils.MdcContext;
+ import lombok.extern.slf4j.Slf4j;
+ import okhttp3.*;
+ import org.springframework.beans.factory.annotation.Autowired;
+@@ -52,6 +53,10 @@ public class McpToolInvoker implements IMcpToolInvoker {
+         }
+         //endregion
+ 
++        String traceId = MdcContext.traceId();
++        String argsJson = arguments != null ? JSONObject.toJSONString(arguments) : "{}";
++        // 请求原文落盘：MCP 入参是排错的第一现场（走独立 logger，只进 logs/mcp.log）
++        log.info("[MCP] --> traceId={} method=tools/call name={} arguments={}", traceId, toolName, argsJson);
+         try {
+             //region 构造 JSON-RPC 请求
+             JSONObject request = new JSONObject();
+@@ -82,12 +87,16 @@ public class McpToolInvoker implements IMcpToolInvoker {
+                 String body = response.body() != null ? response.body().string() : "";
+ 
+                 if (!response.isSuccessful()) {
+-                    log.error("MCP {} 失败, HTTP {}, 详情: {}", toolName, response.code(), body);
++                    log.error("[MCP] <-- traceId={} tool={} HTTP {} 失败, 详情: {}", traceId, toolName, response.code(), body);
+                     return "MCP " + toolName + " 失败: HTTP " + response.code() + ", 详情: " + body;
+                 }
+ 
+-                log.info("MCP {} 调用成功 ({}ms, {} 字符)", toolName, cost, body.length());
++                // 响应完整报文落盘：直接看到“远端到底返回了什么”
++                log.info("[MCP] <-- traceId={} tool={} HTTP {} ({}ms, {} 字符) body={}",
++                        traceId, toolName, response.code(), cost, body.length(), body);
+                 String result = parseResponse(body, toolName);
++                log.info("[MCP] ==  traceId={} tool={} 解析后结果({} 字符): {}",
++                        traceId, toolName, result.length(), abbreviate(result, 300));
+ 
+                 // 记 trace
+                 String sessionId = ToolCallGuard.getCurrentSession();
+@@ -106,13 +115,19 @@ public class McpToolInvoker implements IMcpToolInvoker {
+             //endregion
+ 
+         } catch (Exception e) {
+-            log.error("MCP {} 调用失败", toolName, e);
++            log.error("[MCP] xx  traceId={} tool={} 调用失败", MdcContext.traceId(), toolName, e);
+             return "MCP " + toolName + " 调用失败: " + e.getMessage();
+         }
+     }
+ 
+     //endregion
+ 
++    /** 截断长文本，null 安全。 */
++    private static String abbreviate(String s, int max) {
++        if (s == null) return "";
++        return s.length() > max ? s.substring(0, max) + "…(共 " + s.length() + " 字符)" : s;
++    }
++
+     //region 响应解析
+ 
+     /**
+diff --git a/src/main/java/com/zlh/aiagent/utils/MdcContext.java b/src/main/java/com/zlh/aiagent/utils/MdcContext.java
+new file mode 100644
+index 0000000..2e2f192
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/utils/MdcContext.java
+@@ -0,0 +1,77 @@
++package com.zlh.aiagent.utils;
++
++import org.slf4j.MDC;
++
++import java.util.Map;
++import java.util.concurrent.Callable;
++
++/**
++ * MDC 上下文透传工具。
++ *
++ * <p>问题背景：{@code MDC} 基于 {@link ThreadLocal}，请求线程（Tomcat 线程）里由
++ * {@code TraceIdFilter} 写入的 traceId，一旦任务被派发到 {@code sse-chat-*} 线程或
++ * {@code tool-executor} 线程就丢失，导致一次请求在链路中段开始打印空 traceId，
++ * 只能靠 sessionId 人工串。</p>
++ *
++ * <p>用法：<b>在父线程</b>调用 {@link #wrap(Runnable)} / {@link #wrap(Callable)} 拿到包装对象
++ * （调用的那一刻即已快照父线程 MDC），把包装对象交给子线程执行，子线程执行前后自动恢复 / 清理。</p>
++ */
++public final class MdcContext {
++
++    /** 与 {@code TraceIdFilter}、{@code ReviewTrace} 共用的 MDC key。 */
++    public static final String TRACE_ID = "traceId";
++
++    private MdcContext() {
++    }
++
++    /** 快照当前线程的 MDC（可能为 null）。 */
++    public static Map<String, String> snapshot() {
++        return MDC.getCopyOfContextMap();
++    }
++
++    /** 用快照恢复当前线程的 MDC；快照为空则清空。 */
++    public static void restore(Map<String, String> snapshot) {
++        if (snapshot == null || snapshot.isEmpty()) {
++            MDC.clear();
++        } else {
++            MDC.setContextMap(snapshot);
++        }
++    }
++
++    /** 清理当前线程 MDC。 */
++    public static void clear() {
++        MDC.clear();
++    }
++
++    /** 读取当前 traceId，取不到返回 "-"。 */
++    public static String traceId() {
++        String id = MDC.get(TRACE_ID);
++        return id == null ? "-" : id;
++    }
++
++    /** 包装 Runnable：在父线程调用即完成快照，子线程执行时恢复 MDC、执行后清理。 */
++    public static Runnable wrap(Runnable task) {
++        Map<String, String> snapshot = snapshot();
++        return () -> {
++            restore(snapshot);
++            try {
++                task.run();
++            } finally {
++                clear();
++            }
++        };
++    }
++
++    /** 包装 Callable：同上，保留返回值。 */
++    public static <T> Callable<T> wrap(Callable<T> task) {
++        Map<String, String> snapshot = snapshot();
++        return () -> {
++            restore(snapshot);
++            try {
++                return task.call();
++            } finally {
++                clear();
++            }
++        };
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java b/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java
+index 9b396f2..76f10b6 100644
+--- a/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java
++++ b/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java
+@@ -202,6 +202,37 @@ public final class ReviewTrace {
+         MDC.remove(TRACE_ID_KEY);
+     }
+ 
++    // ------------------------------------------------------------------
++    // 跨线程传递：把追溯上下文从父线程带到子线程（如 tool-executor），
++    // 使工具 / 检索 / MCP 里的埋点仍能写进同一条 trace，而不是静默丢弃。
++    // ------------------------------------------------------------------
++
++    /**
++     * 由<b>父线程</b>在把任务派发到子线程前调用，取得上下文句柄；
++     * 子线程用 {@link #restoreCtx(Object)} 恢复、用 {@link #releaseCtx()} 清理。
++     * 无追溯上下文时返回 null。
++     */
++    public static Object captureCtx() {
++        return CTX.get();
++    }
++
++    /** 在子线程恢复父线程的追溯上下文（同时同步 MDC 中的 traceId）。 */
++    public static void restoreCtx(Object ctx) {
++        if (ctx instanceof Ctx c) {
++            CTX.set(c);
++            MDC.put(TRACE_ID_KEY, c.traceId);
++        }
++    }
++
++    /**
++     * 子线程退出时清理本地上下文：<b>只解除本线程绑定，不关闭根 span</b>，
++     * 因为根 span 归创建它的父线程所有（见 {@link #end(Object...)} / {@link #clear()}）。
++     */
++    public static void releaseCtx() {
++        CTX.remove();
++        MDC.remove(TRACE_ID_KEY);
++    }
++
+     // ------------------------------------------------------------------
+ 
+     /** 关闭根 scope 与根 span；异常一律吞掉，保证追溯失败不影响主流程。 */
+diff --git a/src/main/java/com/zlh/aiagent/utils/TraceRefs.java b/src/main/java/com/zlh/aiagent/utils/TraceRefs.java
+new file mode 100644
+index 0000000..a2fa5a3
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/utils/TraceRefs.java
+@@ -0,0 +1,48 @@
++package com.zlh.aiagent.utils;
++
++import com.zlh.aiagent.data.law.RetrievedClause;
++
++import java.util.List;
++
++/**
++ * 追溯辅助：把法条列表拼成 "法名 条号(分数)" 短串。
++ *
++ * <p>用于结构化 JSONL 追溯日志（{@code ReviewTrace}）与检索层日志，
++ * 既保留足够的排查信息，又避免整条法条正文灌进日志。</p>
++ */
++public final class TraceRefs {
++
++    private TraceRefs() {
++    }
++
++    /** 拼接法条摘要串（最多 12 条）。 */
++    public static String refBrief(List<RetrievedClause> list) {
++        return refBrief(list, 12);
++    }
++
++    /** 拼接法条摘要串，最多 {@code max} 条，超出部分以 "|…" 结尾。 */
++    public static String refBrief(List<RetrievedClause> list, int max) {
++        if (list == null || list.isEmpty()) {
++            return "";
++        }
++        StringBuilder sb = new StringBuilder();
++        int n = 0;
++        for (RetrievedClause c : list) {
++            if (c == null) {
++                continue;
++            }
++            if (n >= max) {
++                sb.append("|…");
++                break;
++            }
++            if (n > 0) {
++                sb.append("|");
++            }
++            sb.append(c.getLawName() == null ? "" : c.getLawName())
++                    .append(" ").append(c.getArticleNo() == null ? "" : c.getArticleNo())
++                    .append("(").append(String.format("%.3f", c.getScore())).append(")");
++            n++;
++        }
++        return sb.toString();
++    }
++}
+diff --git a/src/main/java/com/zlh/aiagent/utils/aspect/ToolCallAspect.java b/src/main/java/com/zlh/aiagent/utils/aspect/ToolCallAspect.java
+index cad4fd7..0b838c5 100644
+--- a/src/main/java/com/zlh/aiagent/utils/aspect/ToolCallAspect.java
++++ b/src/main/java/com/zlh/aiagent/utils/aspect/ToolCallAspect.java
+@@ -1,6 +1,8 @@
+ package com.zlh.aiagent.utils.aspect;
+ 
+ import com.zlh.aiagent.tools.ToolCallGuard;
++import com.zlh.aiagent.utils.MdcContext;
++import com.zlh.aiagent.utils.ReviewTrace;
+ import jakarta.annotation.PreDestroy;
+ import lombok.extern.slf4j.Slf4j;
+ import org.aspectj.lang.ProceedingJoinPoint;
+@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
+ 
+ import java.lang.reflect.Method;
+ import java.util.Arrays;
++import java.util.Map;
+ import java.util.concurrent.*;
+ 
+ @Slf4j
+@@ -24,6 +27,10 @@ public class ToolCallAspect {
+     @Value("${agent.tool.max-return-chars:8000}")
+     private int maxReturnChars;
+ 
++    /** 工具入参落盘时的最大长度，超长即截断，避免整份文件内容灌爆日志。 */
++    @Value("${agent.trace.tool.args-max-chars:500}")
++    private int argMaxChars = 500;
++
+     @Value("${agent.tool.timeout.readFile:10}")
+     private long readFileTimeout;
+ 
+@@ -67,13 +74,23 @@ public class ToolCallAspect {
+         // 2. 超时控制
+         long timeoutSec = timeoutOf(toolName);
+         long start = System.currentTimeMillis();
+-        Object result;
++        Object result = null;
++        // 快照父线程的 MDC 与追溯上下文，带进 tool-executor 子线程，
++        // 否则子线程里的日志会丢 traceId、埋点也会被静默丢弃
++        Map<String, String> mdcSnapshot = MdcContext.snapshot();
++        Object traceCtx = ReviewTrace.captureCtx();
++        String argsJson = abbreviate(Arrays.toString(pjp.getArgs()), argMaxChars);
+         try {
+             Future<Object> future = toolExecutor.submit(() -> {
++                MdcContext.restore(mdcSnapshot);
++                ReviewTrace.restoreCtx(traceCtx);
+                 try {
+                     return pjp.proceed();
+                 } catch (Throwable t) {
+                     throw new ExecutionException(t);
++                } finally {
++                    ReviewTrace.releaseCtx();
++                    MdcContext.clear();
+                 }
+             });
+             try {
+@@ -91,8 +108,12 @@ public class ToolCallAspect {
+                 return "[工具执行中断] " + toolName;
+             }
+         } finally {
+-            log.info("工具调用: session={}, tool={}, cost={}ms",
+-                    sessionId, toolName, System.currentTimeMillis() - start);
++            long cost = System.currentTimeMillis() - start;
++            log.info("工具调用: session={}, tool={}, cost={}ms", sessionId, toolName, cost);
++            // 结构化落盘：入参 + 返回摘要，便于事后复盘每一次工具调用
++            ReviewTrace.event("tool_call", "tool", toolName, "session", sessionId,
++                    "costMs", cost, "args", argsJson,
++                    "result", result == null ? "" : abbreviate(String.valueOf(result), 200));
+         }
+ 
+         // 3. 后置：返回内容截断
+@@ -119,6 +140,12 @@ public class ToolCallAspect {
+         return msg.length() > 500 ? msg.substring(0, 500) + "..." : msg;
+     }
+ 
++    /** 截断长文本，null 安全。 */
++    private static String abbreviate(String s, int max) {
++        if (s == null) return "";
++        return s.length() > max ? s.substring(0, max) + "…(共 " + s.length() + " 字符)" : s;
++    }
++
+     @PreDestroy
+     public void destroy() {
+         log.info("Shutting down ToolCallAspect executor");
+diff --git a/src/main/resources/application-law.yml b/src/main/resources/application-law.yml
+index 50db7c6..17c6313 100644
+--- a/src/main/resources/application-law.yml
++++ b/src/main/resources/application-law.yml
+@@ -54,6 +54,41 @@ agent:
+         description: 表述是否清晰易懂，逻辑是否严密
+         weight: 1.0
+ 
++  # ==================== 全链路追溯（主链路埋点） ====================
++  trace:
++    tool:
++      # 工具入参落盘时的截断长度，避免整份文件内容灌爆日志
++      args-max-chars: 500
++
++  # ==================== 法条检索：多数据源（阶段 1-2） ====================
++  # 本地 Milvus 始终开启；华宇元典 / 北大法宝默认关闭，配置密钥后把 enabled 放开即可。
++  # 由 LawRetrievalService 并行聚合、去重、重排，任一源异常自动降级，不影响主链路。
++  # 密钥只走环境变量注入，绝不写进仓库。
++  law:
++    local-milvus: true
++    local-name: local
++    yuandian:
++      enabled: false
++      name: yuandian
++      base-url: https://open.chineselaw.com
++      # 环境变量 YUANDIAN_API_KEY 注入；留空则视为未配置、不参与聚合
++      api-key: ${YUANDIAN_API_KEY:}
++      search-path: /search/rh_ft_search
++      detail-path: /search/rh_ft_detail
++      top-k: 10
++      timeout-ms: 8000
++      base-score: 0.55
++    pkulaw:
++      enabled: false
++      name: pkulaw
++      base-url: https://apim-gateway.pkulaw.com
++      # 环境变量 PKULAW_TOKEN 注入
++      token: ${PKULAW_TOKEN:}
++      search-path: /law/search_article
++      top-k: 10
++      timeout-ms: 8000
++      base-score: 0.55
++
+ # ==================== 可观测性（合同审查链路 OTLP 上报） ====================
+ # 同一批埋点双出口：本地 JSONL 由 logback 单独输出（见 logback-spring.xml）；
+ # OTLP 出口由 spring-boot-starter-opentelemetry 提供，把每个环节导出为 span。
+diff --git a/src/main/resources/logback-spring.xml b/src/main/resources/logback-spring.xml
+index a3a0e96..9d624eb 100644
+--- a/src/main/resources/logback-spring.xml
++++ b/src/main/resources/logback-spring.xml
+@@ -67,6 +67,34 @@
+         <appender-ref ref="REVIEW_SIFT" />
+     </logger>
+ 
++    <!-- ==================== MCP 报文（含心跳噪声过滤） ====================
++         MCP 客户端每 30s 一次的 ping、一次 server/discover、一次 notifications/initialized
++         在排业务问题时只是噪声（实测一次 45 分钟运行里 96 条 MCP 报文有 93 条是 ping）。
++         这里把 MCP 报文单独落一个文件，并在该 appender 上挂 McpNoiseFilter 丢弃上述三类，
++         只保留 initialize / tools/list / tools/call 等有排查价值的报文；
++         同时把 MCP 相关 logger 设为 additivity=false，避免噪声溢出到 agent.log。
++    -->
++    <appender name="MCP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
++        <file>logs/mcp.log</file>
++        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
++            <fileNamePattern>logs/mcp.%d{yyyy-MM-dd}.log</fileNamePattern>
++            <maxHistory>7</maxHistory>
++        </rollingPolicy>
++        <filter class="com.zlh.aiagent.logging.McpNoiseFilter" />
++        <encoder>
++            <pattern>${LOG_PATTERN}</pattern>
++            <charset>UTF-8</charset>
++        </encoder>
++    </appender>
++
++    <!-- langchain4j 的 MCP 客户端 + 本项目 MCP 调用器：报文只进 MCP_FILE -->
++    <logger name="dev.langchain4j.mcp" level="INFO" additivity="false">
++        <appender-ref ref="MCP_FILE" />
++    </logger>
++    <logger name="com.zlh.aiagent.tools.McpToolInvoker" level="INFO" additivity="false">
++        <appender-ref ref="MCP_FILE" />
++    </logger>
++
+     <!-- 业务日志 -->
+     <logger name="com.zlh.aiagent" level="INFO" />
+ 

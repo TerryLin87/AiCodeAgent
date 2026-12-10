@@ -1,0 +1,600 @@
+diff --git a/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java b/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
+index dbd356f..32625ef 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
++++ b/src/main/java/com/zlh/aiagent/service/law/ContractReviewAgentService.java
+@@ -13,11 +13,13 @@ import com.zlh.aiagent.jpa.law.RiskItemRepository;
+ import com.zlh.aiagent.model.DeepSeekModel;
+ import com.zlh.aiagent.tools.AgentTools;
+ import com.zlh.aiagent.utils.RiskReportParser;
++import com.zlh.aiagent.utils.ReviewTrace;
+ import dev.langchain4j.data.message.SystemMessage;
+ import dev.langchain4j.data.message.UserMessage;
+ import dev.langchain4j.model.chat.request.ChatRequest;
+ import dev.langchain4j.model.chat.response.ChatResponse;
+ import lombok.extern.slf4j.Slf4j;
++import org.slf4j.MDC;
+ import org.springframework.beans.factory.annotation.Autowired;
+ import org.springframework.core.ParameterizedTypeReference;
+ import org.springframework.http.HttpEntity;
+@@ -153,11 +155,17 @@ public class ContractReviewAgentService {
+      * 返回体 = 审查报告正文（不含 token 信息，token 已落库到 ContractInfo）。
+      */
+     public String reviewContract(String filePath) {
++        ReviewTrace.begin("合同审查", MDC.get(ReviewTrace.TRACE_ID_KEY));
+         try {
+             ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {});
++            ReviewTrace.end("mode", "sync", "riskCount", result.risks.size(),
++                    "refCount", countRefIds(result.risks),
++                    "tokenIn", result.promptTokens, "tokenOut", result.completionTokens);
+             return result.content;
+         } catch (Exception e) {
+             log.error("同步合同审查失败", e);
++            ReviewTrace.error("同步审查异常", e);
++            ReviewTrace.clear();
+             return "审查失败: " + e.getMessage();
+         }
+     }
+@@ -167,7 +175,10 @@ public class ContractReviewAgentService {
+      * result 事件里带 token 与结构化风险列表，前端可以直接展示。
+      */
+     public void reviewContractWithStream(String filePath, SseEmitter emitter) {
++        // 在请求线程取出父 traceId，带进异步审查线程，保证“一次请求 = 一个 traceId”
++        String parentTraceId = MDC.get(ReviewTrace.TRACE_ID_KEY);
+         new Thread(() -> {
++            ReviewTrace.begin("合同审查", parentTraceId);
+             try {
+                 ReviewPipelineResult result = executeReviewPipeline(filePath, (msg) -> {
+                     try {
+@@ -185,12 +196,20 @@ public class ContractReviewAgentService {
+                 payload.put("totalTokens", result.promptTokens + result.completionTokens);
+                 // ★ 结构化风险清单：前端可直接渲染风险卡片、定位合同原文
+                 payload.put("risks", result.risks);
++                // ★ 与后端追溯日志一一对应：前端可据此在后端定位本次审查的全链路
++                payload.put("traceId", ReviewTrace.current());
+ 
+                 emitter.send(SseEmitter.event().name("result").data(payload));
+                 emitter.complete();
+ 
++                ReviewTrace.end("mode", "stream", "riskCount", result.risks.size(),
++                        "refCount", countRefIds(result.risks),
++                        "tokenIn", result.promptTokens, "tokenOut", result.completionTokens,
++                        "file", result.fileName);
+             } catch (Exception e) {
+                 log.error("流式审查失败", e);
++                ReviewTrace.error("流式审查异常", e);
++                ReviewTrace.clear();
+                 try {
+                     emitter.send(SseEmitter.event().name("error").data(e.getMessage()));
+                     emitter.complete();
+@@ -210,14 +229,17 @@ public class ContractReviewAgentService {
+ 
+         // 1. 读文件
+         progressCallback.accept("开始解析合同...");
++        long tRead = ReviewTrace.mark();
+         String contractText = restTemplate.postForObject(
+                 agentMcpBaseUrl + "/read", Map.of("relativePath", filePath), String.class);
+         if (contractText == null || contractText.startsWith("文件不存在")) {
+             throw new RuntimeException("读取合同失败");
+         }
++        ReviewTrace.span("预处理·读文件", tRead, "file", filePath, "chars", contractText.length());
+ 
+         // 2. 切分条款
+         progressCallback.accept("合同解析完毕，正在进行结构化切分...");
++        long tSplit = ReviewTrace.mark();
+         Map<String, String> clausesMap = restTemplate.exchange(
+                 agentMcpBaseUrl + "/split",
+                 HttpMethod.POST,
+@@ -228,6 +250,8 @@ public class ContractReviewAgentService {
+         if (clausesMap != null) {
+             clausesMap.forEach((type, text) -> clausesText.append("### ").append(type).append("\n").append(text).append("\n\n"));
+         }
++        ReviewTrace.span("预处理·切条款", tSplit,
++                "clauseTypes", clausesMap == null ? 0 : clausesMap.size(), "chars", clausesText.length());
+ 
+         // 3. 加载 Playbook：优先结构化规则（规则驱动，条数/等级可复算）；未配置时退回 MCP 文本
+         progressCallback.accept("条款切分完成，正在加载律所 Playbook 规则...");
+@@ -239,6 +263,8 @@ public class ContractReviewAgentService {
+                 agentMcpBaseUrl + "/playbook", Map.of("contractType", contractType), String.class);
+         log.info("[合同审查] Playbook 加载完成: ruleDriven={}, 规则数={}, 版本指纹={}",
+                 ruleDriven, playbookRules.size(), playbookVersion);
++        ReviewTrace.stage("判据·加载Playbook", "contractType", contractType, "ruleDriven", ruleDriven,
++                "ruleCount", playbookRules.size(), "version", playbookVersion);
+ 
+         // 3.5 预检索法条清单：按合规检查项逐项定向检索（确定性 RAG，替代此前“让模型自己调 findRelatedLaws”的假调用）
+         progressCallback.accept("正在检索相关法条，作为本次审查的法律依据...");
+@@ -246,6 +272,7 @@ public class ContractReviewAgentService {
+         List<ComplianceChecker.CheckItem> checkItems = ComplianceChecker.defaultCheckList();
+         String complianceVersion = ComplianceChecker.fingerprint(checkItems);
+         // 每一项各检索一组候选法条；再合并去重作为全局清单（第一轮与引用缓存共用）
++        long tLawRef = ReviewTrace.mark();
+         Map<String, List<RetrievedClause>> itemRefs = retrieveLawRefsByItem(checkItems);
+         List<RetrievedClause> lawRefs = flattenLawRefs(itemRefs);
+         String lawRefBlock = buildLawRefBlock(lawRefs);                       // 第一轮用：扁平清单
+@@ -259,9 +286,12 @@ public class ContractReviewAgentService {
+         }
+         log.info("合同审查法条预检索完成: 检查项={}, 清单指纹={}, 去重法条={} 条",
+                 checkItems.size(), complianceVersion, lawRefs.size());
++        ReviewTrace.span("检索·法条清单", tLawRef, "checkItems", checkItems.size(),
++                "lawRefCount", lawRefs.size(), "version", complianceVersion, "refIds", joinRefIds(lawRefs, 30));
+ 
+         // ==================== 第一轮：专审 Playbook ====================
+         progressCallback.accept("第一轮审查：AI 正在逐条比对 Playbook 红线...");
++        long tRound1 = ReviewTrace.mark();
+         List<RiskItem> playbookRiskItems;
+         String playbookRisks;
+         if (ruleDriven) {
+@@ -323,11 +353,14 @@ public class ContractReviewAgentService {
+             playbookRisks = legacy.risksMarkdown;
+             playbookRiskItems = legacy.riskItems;
+         }
++        ReviewTrace.span("输出·第一轮Playbook", tRound1, "riskItems", playbookRiskItems.size(),
++                "version", playbookVersion, "refIds", joinRiskRefIds(playbookRiskItems));
+ 
+         // ==================== 第二轮：法条合规轮（固定清单逐条判定，对外展示） ====================
+         // 定位：以本地法条清单为唯一判据，只查“法定硬伤”。
+         // 与第一轮同构：对固定检查清单逐条判定，命中几条就是几条，模型不能自行增删。
+         progressCallback.accept("第二轮审查：法定合规逐条校验...");
++        long tRound2 = ReviewTrace.mark();
+         String compliancePrompt = COMPLIANCE_PROMPT_TEMPLATE
+                 .replace("__CHECK_LIST__", ComplianceChecker.renderCheckList(checkItems))
+                 .replace("__LAW_REF__", groupedLawRef)
+@@ -361,12 +394,16 @@ public class ContractReviewAgentService {
+             log.warn("[法条合规轮] 逐条判定解析失败，按自由文本兜底");
+             complianceRisks = raw2;
+         }
++        ReviewTrace.span("输出·第二轮合规", tRound2, "itemCount", checkItems.size(),
++                "hit", compJudgements == null ? -1 : ComplianceChecker.hitCount(compJudgements),
++                "version", complianceVersion, "refIds", joinRefIds(lawRefs, 20));
+ 
+         // ==================== 第三轮：形式与量化核对（纯代码判定，不消耗 token） ====================
+         // 定位：把可由代码客观判定的“形式要件 / 量化条款”从模型手里收回。
+         // 命中即产出、结论由输入文本唯一决定——这一环的条数 / 标题 / 等级 100% 可复算。
+         // 注：形式要件（签章、日期）多位于全文尾部，故本轮回用全文 contractText，而非切分后的条款文本。
+         progressCallback.accept("第三轮核对：形式要件与量化条款校验...");
++        long tRound3 = ReviewTrace.mark();
+         List<DeterministicChecker.Rule> detRules = DeterministicChecker.defaultRules();
+         String deterministicVersion = DeterministicChecker.fingerprint(detRules);
+         Map<String, List<RetrievedClause>> detRefsByRule = retrieveLawRefsByRule(detRules);
+@@ -382,9 +419,13 @@ public class ContractReviewAgentService {
+         String deterministicRisks = DeterministicChecker.toMarkdown(detFindings, detRefByRule);
+         log.info("[形式量化核对] 规则={}, 命中={}, 判据指纹={}",
+                 detRules.size(), DeterministicChecker.hitCount(detFindings), deterministicVersion);
++        ReviewTrace.span("核对·第三轮形式量化", tRound3, "ruleCount", detRules.size(),
++                "hit", DeterministicChecker.hitCount(detFindings), "version", deterministicVersion,
++                "refIds", joinRefIds(flattenLawRefs(detRefsByRule), 20));
+ 
+         // ==================== 组装最终结果 ====================
+         progressCallback.accept("两轮审查完成，正在生成最终报告...");
++        long tAssemble = ReviewTrace.mark();
+         // 归一 + 跨轮去重：第一轮（Playbook 偏离）优先保留，第二轮同名的合规风险自动并入
+         Set<String> seenTitles = new HashSet<>();
+         String playbookNorm = dedupeRiskBlocks(playbookRisks, "风险点", seenTitles);
+@@ -394,6 +435,8 @@ public class ContractReviewAgentService {
+         // ★ 合规轮硬校验：只保留能在本地法条清单里找到 [ref:xxx] 依据的条目；
+         //   无依据（refIds 为空）一律剔除，报告正文、落库、下发三处都基于这份过滤后的文本，保证一致。
+         String complianceValid = filterBlocksWithRef(complianceNorm, COMPLIANCE_PREFIX);
++        ReviewTrace.stage("校验·合规过滤", "before", countBlocks(complianceNorm, COMPLIANCE_PREFIX),
++                "after", countBlocks(complianceValid, COMPLIANCE_PREFIX));
+         // 第三轮：代码判定结果轮内天然无重复，仅需与前面两轮做跨轮去重
+         String deterministicNorm = dedupeRiskBlocks(deterministicRisks, DETERMINISTIC_PREFIX, seenTitles);
+ 
+@@ -432,15 +475,80 @@ public class ContractReviewAgentService {
+         saveRiskItems(info, filePath, risks);
+ 
+         // 4. 导出 Word
++        long tPersist = ReviewTrace.mark();
+         restTemplate.postForObject(
+                 agentMcpBaseUrl + "/export", Map.of("fileName", fileName, "content", reviewContent), String.class);
+ 
+         log.info("合同审查完成: file={}, tokens(in/out/total)={}/{}/{}, 风险项={}",
+                 filePath, tokenAcc[0], tokenAcc[1], tokenAcc[0] + tokenAcc[1], risks.size());
++        ReviewTrace.span("组装·报告", tAssemble, "riskItems", risks.size(),
++                "refCount", countRefIds(risks), "file", fileName);
++        ReviewTrace.span("落库·导出", tPersist, "riskItems", risks.size(), "file", fileName);
+ 
+         return new ReviewPipelineResult(fileName, reviewContent, tokenAcc[0], tokenAcc[1], risks);
+     }
+ 
++    /** 追溯辅助：把检索结果里的 sourceId 拼成一段引用标识串（限长，避免日志过大）。 */
++    private static String joinRefIds(List<RetrievedClause> list, int limit) {
++        if (list == null || list.isEmpty()) {
++            return "";
++        }
++        StringBuilder sb = new StringBuilder();
++        int n = 0;
++        for (RetrievedClause r : list) {
++            if (r == null || r.getSourceId() == null) {
++                continue;
++            }
++            if (n >= limit) {
++                sb.append(",…");
++                break;
++            }
++            if (n > 0) {
++                sb.append(",");
++            }
++            sb.append(r.getSourceId());
++            n++;
++        }
++        return sb.toString();
++    }
++
++    /** 追溯辅助：把风险项的 refIds 拼成一段引用标识串（逗号改 ^，避免与外层分隔冲突）。 */
++    private static String joinRiskRefIds(List<RiskItem> risks) {
++        if (risks == null || risks.isEmpty()) {
++            return "";
++        }
++        StringBuilder sb = new StringBuilder();
++        for (RiskItem r : risks) {
++            if (r == null || r.getRefIds() == null || r.getRefIds().isBlank()) {
++                continue;
++            }
++            if (sb.length() > 0) {
++                sb.append(";");
++            }
++            sb.append(r.getRefIds().replace(",", "^"));
++        }
++        return sb.toString();
++    }
++
++    /** 追溯辅助：统计风险清单里去重后的引用 id 总数（即“本次审查共挂了多少条法条依据”）。 */
++    private static int countRefIds(List<RiskItem> risks) {
++        if (risks == null) {
++            return 0;
++        }
++        Set<String> ids = new LinkedHashSet<>();
++        for (RiskItem r : risks) {
++            if (r == null || r.getRefIds() == null) {
++                continue;
++            }
++            for (String s : r.getRefIds().split(",")) {
++                if (!s.isBlank()) {
++                    ids.add(s.trim());
++                }
++            }
++        }
++        return ids.size();
++    }
++
+     /**
+      * 读取结构化 Playbook 规则（规则驱动审查的判据来源）。
+      *
+diff --git a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+index 433c193..f67600e 100644
+--- a/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
++++ b/src/main/java/com/zlh/aiagent/service/law/LawRetrievalService.java
+@@ -1,6 +1,7 @@
+ package com.zlh.aiagent.service.law;
+ 
+ import com.zlh.aiagent.data.law.RetrievedClause;
++import com.zlh.aiagent.utils.ReviewTrace;
+ import dev.langchain4j.data.document.Metadata;
+ import dev.langchain4j.data.embedding.Embedding;
+ import dev.langchain4j.data.segment.TextSegment;
+@@ -147,6 +148,7 @@ public class LawRetrievalService {
+      * 根据问题检索相关法条
+      */
+     public List<RetrievedClause> searchClauses(String query, int topK, Double minScore) {
++        long tSearch = System.currentTimeMillis();
+         // 【一致性修复】恢复入参 minScore 生效：此前写死 0f，令合同审查传入的 0.3 阈值被忽略，
+         // 低分候选照样进入排序，边界项互相挤位，同一合同两次检索结果可能漂移。
+         double floor = (minScore != null) ? minScore : 0.4;
+@@ -218,9 +220,39 @@ public class LawRetrievalService {
+                         overlapBonus(query, c.getLawName()), boost(c, query, articleNo, lawName));
+             }
+         }
++        // 【全链路追溯】向量检索环节：候选数、命中数、逐条明细（限 12 条），用于定位 topK 截断抖动
++        ReviewTrace.span("检索·向量", tSearch, "query", query, "topK", topK, "fetchK", fetchK,
++                "exactMode", exactMode, "candidates", clauses.size(), "hits", ranked.size(),
++                "refs", refBrief(ranked));
+         return ranked;
+     }
+ 
++    /** 追溯辅助：把重排结果拼成“法名 条号(分数)”短串（限 12 条）。 */
++    private static String refBrief(List<RetrievedClause> list) {
++        if (list == null || list.isEmpty()) {
++            return "";
++        }
++        StringBuilder sb = new StringBuilder();
++        int n = 0;
++        for (RetrievedClause c : list) {
++            if (c == null) {
++                continue;
++            }
++            if (n >= 12) {
++                sb.append("|…");
++                break;
++            }
++            if (n > 0) {
++                sb.append("|");
++            }
++            sb.append(c.getLawName() == null ? "" : c.getLawName())
++                    .append(" ").append(c.getArticleNo() == null ? "" : c.getArticleNo())
++                    .append("(").append(String.format("%.3f", c.getScore())).append(")");
++            n++;
++        }
++        return sb.toString();
++    }
++
+     /**
+      * 综合加权：查询-法名字面重合（第六轮，所有查询生效）
+      * + 命中查询里的条号 +0.20 + 命中法名 +0.10（精确模式）。
+diff --git a/src/main/java/com/zlh/aiagent/tools/AgentTools.java b/src/main/java/com/zlh/aiagent/tools/AgentTools.java
+index ed00700..3f12451 100644
+--- a/src/main/java/com/zlh/aiagent/tools/AgentTools.java
++++ b/src/main/java/com/zlh/aiagent/tools/AgentTools.java
+@@ -3,6 +3,7 @@ package com.zlh.aiagent.tools;
+ import com.github.benmanes.caffeine.cache.Caffeine;
+ import com.zlh.aiagent.data.common.RetrievalResult;
+ import com.zlh.aiagent.data.common.subagent.SubAgentResult;
++import com.zlh.aiagent.utils.ReviewTrace;
+ import com.zlh.aiagent.instances.IKnowledgeGraphService;
+ import com.zlh.aiagent.service.code.CallRelationService;
+ import com.zlh.aiagent.service.code.CodeRetrievalService;
+@@ -424,7 +425,19 @@ public class AgentTools {
+      * 调用方应追加到工具返回文本末尾。
+      */
+     public String registerCitations(List<? extends RetrievalResult> results) {
+-        return buildRefTag(results);
++        String tag = buildRefTag(results);
++        // 【全链路追溯】引用登记环节：入参条数、实际登记进缓存的 id 数、缓存总量
++        int registered = 0;
++        if (results != null) {
++            for (RetrievalResult r : results) {
++                if (r != null && r.getSourceId() != null && !r.getSourceId().isBlank()) {
++                    registered++;
++                }
++            }
++        }
++        ReviewTrace.stage("引用·登记", "inCount", results == null ? 0 : results.size(),
++                "registered", registered, "cacheSize", citationCache.size());
++        return tag;
+     }
+ 
+ }
+\ No newline at end of file
+diff --git a/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java b/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java
+new file mode 100644
+index 0000000..cc0e931
+--- /dev/null
++++ b/src/main/java/com/zlh/aiagent/utils/ReviewTrace.java
+@@ -0,0 +1,172 @@
++package com.zlh.aiagent.utils;
++
++import com.alibaba.fastjson2.JSONObject;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.slf4j.MDC;
++
++import java.time.LocalDateTime;
++import java.time.format.DateTimeFormatter;
++import java.util.UUID;
++
++/**
++ * 合同审查全链路追溯（Trace / Span / Event 三层模型）。
++ *
++ * <p>设计对齐成熟可观测性产品（OpenTelemetry / Langfuse / LangSmith）的层级：
++ * 一次审查 = 一条 Trace，一个环节 = 一个 Span，段内的一次模型调用、重试、拦截 = 一个 Event。
++ * 字段命名向 OTel GenAI 语义约定靠拢（traceId、stage、durationMs、inCount、outCount），
++ * 便于日后原样接入 Loki / ELK / Grafana，无需重写埋点。</p>
++ *
++ * <p>输出形态：每条记录是一行 JSON（JSONL），由独立 logger {@code REVIEW_TRACE} 输出，
++ * 由 logback 落到“按天汇总文件 + 按 traceId 单文件”两处；未开启追溯的链路（如法律咨询复用检索层）
++ * 自动静默，不污染日志。</p>
++ *
++ * <p>traceId 优先复用当前 MDC 中已存在的值（由 {@code TraceIdFilter} 在请求入口生成），
++ * 从而保证“一次 HTTP 请求 = 一个 traceId”，审查链路与请求日志可用同一 id 串起来。</p>
++ */
++public final class ReviewTrace {
++
++    /** 与 {@code TraceIdFilter} 共用的 MDC key。 */
++    public static final String TRACE_ID_KEY = "traceId";
++
++    /** 独立 logger：仅承载结构化追溯日志，便于 logback 单独分流。 */
++    private static final Logger TRACE = LoggerFactory.getLogger("REVIEW_TRACE");
++
++    private static final DateTimeFormatter TS =
++            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
++
++    private static final ThreadLocal<Ctx> CTX = new ThreadLocal<>();
++
++    private ReviewTrace() {
++    }
++
++    /** 单次追溯的线程上下文。 */
++    private static final class Ctx {
++        final String traceId;
++        final String scene;
++        final long startMs;
++        int seq;
++
++        Ctx(String traceId, String scene) {
++            this.traceId = traceId;
++            this.scene = scene;
++            this.startMs = System.currentTimeMillis();
++        }
++    }
++
++    /** 开始一次追溯：优先复用当前 MDC 中已有的 traceId。 */
++    public static String begin(String scene) {
++        return begin(scene, MDC.get(TRACE_ID_KEY));
++    }
++
++    /** 开始一次追溯，可显式传入父链路 traceId（跨线程时由调用方从父线程取出传入）。 */
++    public static String begin(String scene, String parentTraceId) {
++        String id = (parentTraceId != null && !parentTraceId.isBlank())
++                ? parentTraceId
++                : genTraceId();
++        CTX.set(new Ctx(id, scene));
++        MDC.put(TRACE_ID_KEY, id);
++        emit("trace_start", null, null);
++        return id;
++    }
++
++    /** 当前 traceId；无追溯上下文时返回 "-"。 */
++    public static String current() {
++        Ctx c = CTX.get();
++        if (c != null) {
++            return c.traceId;
++        }
++        String m = MDC.get(TRACE_ID_KEY);
++        return m == null ? "-" : m;
++    }
++
++    /** 是否处于追溯上下文。 */
++    public static boolean active() {
++        return CTX.get() != null;
++    }
++
++    /** 取当前毫秒时间戳，配合 {@link #span(String, long, Object...)} 计算环节耗时。 */
++    public static long mark() {
++        return System.currentTimeMillis();
++    }
++
++    /** 记录一个环节（span）：带耗时与自定义字段。 */
++    public static void span(String stage, long startMs, Object... kv) {
++        emit("span", stage, System.currentTimeMillis() - startMs, kv);
++    }
++
++    /**
++     * 记录一个环节（span）：不带耗时。
++     * <p>独立命名 {@code stage} 而非重载 {@code span}，避免“第二参数既可为 long 又可为 Object”
++     * 造成的变参解析歧义。</p>
++     */
++    public static void stage(String stage, Object... kv) {
++        emit("span", stage, null, kv);
++    }
++
++    /** 记录一个事件（event）：段内的关键动作、重试或拦截。 */
++    public static void event(String stage, Object... kv) {
++        emit("event", stage, null, kv);
++    }
++
++    /** 记录异常。 */
++    public static void error(String stage, Throwable t, Object... kv) {
++        Object[] merged = new Object[(kv == null ? 0 : kv.length) + 2];
++        if (kv != null) {
++            System.arraycopy(kv, 0, merged, 0, kv.length);
++        }
++        merged[merged.length - 2] = "error";
++        merged[merged.length - 1] = t == null ? "" : (t.getClass().getSimpleName() + ": " + t.getMessage());
++        emit("error", stage, null, merged);
++    }
++
++    /** 结束一次追溯：输出 trace_end（含总耗时与汇总字段），随后清理 MDC 与线程上下文。 */
++    public static void end(Object... kv) {
++        Ctx c = CTX.get();
++        if (c == null) {
++            return;
++        }
++        emit("trace_end", null, System.currentTimeMillis() - c.startMs, kv);
++        clear();
++    }
++
++    /** 清理线程上下文（不额外输出日志）。 */
++    public static void clear() {
++        CTX.remove();
++        MDC.remove(TRACE_ID_KEY);
++    }
++
++    // ------------------------------------------------------------------
++
++    private static void emit(String kind, String stage, Long durationMs, Object... kv) {
++        Ctx c = CTX.get();
++        if (c == null) {
++            return; // 无追溯上下文：静默
++        }
++        JSONObject o = new JSONObject();
++        o.put("ts", LocalDateTime.now().format(TS));
++        o.put("traceId", c.traceId);
++        o.put("seq", ++c.seq);
++        o.put("kind", kind);
++        o.put("scene", c.scene);
++        if (stage != null) {
++            o.put("stage", stage);
++        }
++        if (durationMs != null) {
++            o.put("durationMs", durationMs);
++        }
++        if (kv != null) {
++            for (int i = 0; i + 1 < kv.length; i += 2) {
++                if (kv[i] == null) {
++                    continue;
++                }
++                o.put(String.valueOf(kv[i]), kv[i + 1]);
++            }
++        }
++        TRACE.info(o.toString());
++    }
++
++    private static String genTraceId() {
++        return "rev-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
++    }
++}
+diff --git a/src/main/resources/logback-spring.xml b/src/main/resources/logback-spring.xml
+index 1a06ab2..a3a0e96 100644
+--- a/src/main/resources/logback-spring.xml
++++ b/src/main/resources/logback-spring.xml
+@@ -21,8 +21,54 @@
+         </encoder>
+     </appender>
+ 
++    <!-- ==================== 合同审查全链路追溯（JSONL） ====================
++         由 ReviewTrace 写入独立 logger REVIEW_TRACE，两条落点：
++         1) REVIEW_SUMMARY：按天汇总，每行一个 JSON，可直接喂给 Loki / ELK / Grafana；
++         2) REVIEW_SIFT   ：按 MDC 中的 traceId 分片，每个 review 一个 jsonl 文件，便于逐次复盘与 diff。
++         说明：encoder 只输出 %msg%n —— 每条日志本身就是完整 JSON 对象，因此文件即标准 JSONL。
++    -->
++
++    <!-- 1) 按天汇总 -->
++    <appender name="REVIEW_SUMMARY" class="ch.qos.logback.core.rolling.RollingFileAppender">
++        <file>logs/review/review-all.jsonl</file>
++        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
++            <fileNamePattern>logs/review/review-all.%d{yyyy-MM-dd}.jsonl</fileNamePattern>
++            <maxHistory>30</maxHistory>
++        </rollingPolicy>
++        <encoder>
++            <pattern>%msg%n</pattern>
++            <charset>UTF-8</charset>
++        </encoder>
++    </appender>
++
++    <!-- 2) 按 traceId 单文件 -->
++    <appender name="REVIEW_SIFT" class="ch.qos.logback.classic.sift.SiftingAppender">
++        <!-- 最多同时保留的 appender 实例数，避免长期运行句柄泄漏 -->
++        <maxAppenderCount>5000</maxAppenderCount>
++        <discriminator class="ch.qos.logback.classic.sift.MDCBasedDiscriminator">
++            <key>traceId</key>
++            <defaultValue>_no_trace</defaultValue>
++        </discriminator>
++        <sift>
++            <appender name="REVIEW_FILE" class="ch.qos.logback.core.FileAppender">
++                <file>logs/review/${traceId}.jsonl</file>
++                <append>true</append>
++                <encoder>
++                    <pattern>%msg%n</pattern>
++                    <charset>UTF-8</charset>
++                </encoder>
++            </appender>
++        </sift>
++    </appender>
++
++    <!-- 追溯专用 logger：只写上面两个 JSONL 文件，不进入 agent.log，避免与普通日志混流 -->
++    <logger name="REVIEW_TRACE" level="INFO" additivity="false">
++        <appender-ref ref="REVIEW_SUMMARY" />
++        <appender-ref ref="REVIEW_SIFT" />
++    </logger>
++
+     <!-- 业务日志 -->
+-    <logger name="com.example.aiagentdemo" level="INFO" />
++    <logger name="com.zlh.aiagent" level="INFO" />
+ 
+     <!-- 框架日志 -->
+     <logger name="org.springframework" level="INFO" />
+@@ -33,4 +79,4 @@
+         <appender-ref ref="CONSOLE" />
+         <appender-ref ref="FILE" />
+     </root>
+-</configuration>
+\ No newline at end of file
++</configuration>

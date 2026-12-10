@@ -35,14 +35,16 @@ public class AuthController {
         }
         Optional<User> opt = userRepository.findByUsername(username);
         if (opt.isEmpty() || !encoder.matches(password, opt.get().getPassword())) {
+            log.warn("[登录失败] username={}", username);
             return Map.of("success", false, "message", "用户名或密码错误");
         }
         User u = opt.get();
         String token = jwtUtil.generate(u.getId(), u.getUsername(), u.getRole(), u.getTenantId());
+        log.info("[登录成功] username={}, role={}, tenant={}", u.getUsername(), u.getRole(), u.getTenantId());
         return Map.of("success", true, "token", token,
                 "userId", u.getId(), "username", u.getUsername(),
                 "displayName", u.getDisplayName() == null ? u.getUsername() : u.getDisplayName(),
-                "role", u.getRole());
+                "role", u.getRole(), "tenantId", u.getTenantId());
     }
 
     /** 初始化默认管理员（仅当表为空时执行，生产环境请改成配置或手动插入） */
