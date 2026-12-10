@@ -3,6 +3,7 @@ package com.zlh.aiagent.utils.aspect;
 import com.zlh.aiagent.tools.ToolCallGuard;
 import com.zlh.aiagent.utils.MdcContext;
 import com.zlh.aiagent.utils.ReviewTrace;
+import com.zlh.aiagent.utils.UserContext;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -39,6 +40,14 @@ public class ToolCallAspect {
 
     @Value("${agent.tool.timeout.delegateToSubAgent:30}")
     private long delegateTimeout;
+
+    /** 起草工具内部要再调一次大模型，默认 15s 不够 */
+    @Value("${agent.tool.timeout.draftLegalDocument:120}")
+    private long draftTimeout;
+
+    /** 知识库检索含 embedding + Milvus 混合检索 */
+    @Value("${agent.tool.timeout.searchFirmKnowledge:30}")
+    private long knowledgeTimeout;
 
     @Value("${agent.tool.timeout.default:15}")
     private long defaultTimeout;
@@ -79,6 +88,11 @@ public class ToolCallAspect {
         // 否则子线程里的日志会丢 traceId、埋点也会被静默丢弃
         Map<String, String> mdcSnapshot = MdcContext.snapshot();
         Object traceCtx = ReviewTrace.captureCtx();
+        // 用户/租户 ThreadLocal 同样不会跨线程；不传播会让知识库、文书等工具落到 default 租户
+        Long userIdSnapshot = UserContext.getUserId();
+        String usernameSnapshot = UserContext.getUsername();
+        String roleSnapshot = UserContext.getRole();
+        String tenantSnapshot = UserContext.getTenantId();
         String argsJson = abbreviate(Arrays.toString(pjp.getArgs()), argMaxChars);
         try {
             Future<Object> future = toolExecutor.submit(() -> {
@@ -88,12 +102,14 @@ public class ToolCallAspect {
                 // 否则工具体内 traced()/checkToolCall() 拿到的 sessionId 为 null，
                 // 工具轨迹与工作记忆步骤状态将永远不被记录
                 ToolCallGuard.setCurrentSession(sessionId);
+                UserContext.set(userIdSnapshot, usernameSnapshot, roleSnapshot, tenantSnapshot);
                 try {
                     return pjp.proceed();
                 } catch (Throwable t) {
                     throw new ExecutionException(t);
                 } finally {
                     ToolCallGuard.clearCurrentSession();
+                    UserContext.clear();
                     ReviewTrace.releaseCtx();
                     MdcContext.clear();
                 }
@@ -135,6 +151,8 @@ public class ToolCallAspect {
             case "readFile" -> readFileTimeout;
             case "searchCode" -> searchCodeTimeout;
             case "delegateToSubAgent" -> delegateTimeout;
+            case "draftLegalDocument" -> draftTimeout;
+            case "searchFirmKnowledge" -> knowledgeTimeout;
             default -> defaultTimeout;
         };
     }

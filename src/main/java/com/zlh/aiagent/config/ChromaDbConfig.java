@@ -120,6 +120,19 @@ public class ChromaDbConfig {
 
     @Bean
     @Lazy
+    public MilvusV2EmbeddingStore knowledgeEmbeddingStore() {
+        return MilvusV2EmbeddingStore.builder()
+                .uri(milvusUrl)
+                .token(milvusToken)
+                .collectionName("firm_knowledge_kb")
+                .dimension(1024)
+                .searchMode(MilvusV2EmbeddingStore.SearchMode.HYBRID)
+                .sparseMode(MilvusV2EmbeddingStore.MilvusSparseMode.BM25)
+                .build();
+    }
+
+    @Bean
+    @Lazy
     public MilvusV2EmbeddingStore lawCaseVectorStore() {
         return MilvusV2EmbeddingStore.builder()
                 .uri(milvusUrl)

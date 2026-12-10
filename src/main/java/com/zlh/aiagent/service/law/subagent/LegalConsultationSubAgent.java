@@ -8,6 +8,7 @@ import com.zlh.aiagent.instances.IStreamChatCallback;
 import com.zlh.aiagent.instances.subagent.ISubAgent;
 import com.zlh.aiagent.model.DeepSeekModel;
 import com.zlh.aiagent.service.common.SessionManager;
+import com.zlh.aiagent.service.law.KnowledgeService;
 import com.zlh.aiagent.service.law.LawRetrievalService;
 import com.zlh.aiagent.tools.AgentTools;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -52,8 +53,15 @@ public class LegalConsultationSubAgent implements ISubAgent {
     @Autowired
     private SessionManager sessionManager;
 
+    @Autowired
+    private KnowledgeService knowledgeService;
+
     /** 读取的历史消息条数上限（约最近 3 轮问答）。 */
     private static final int HISTORY_MAX_MESSAGES = 6;
+
+    /** 自动注入的所内知识片段条数与相似度阈值：只取高相关，避免噪声挤占上下文 */
+    private static final int KB_TOP_K = 3;
+    private static final double KB_MIN_SCORE = 0.45;
 
     /** 单条历史消息截断长度，防止早期长答案把 Prompt 撑爆。 */
     private static final int HISTORY_ITEM_MAX_CHARS = 400;
@@ -93,8 +101,11 @@ public class LegalConsultationSubAgent implements ISubAgent {
             // 2. 注册引用（关键：让外层 extractCitations 能拿到）
             String refTag = agentTools.registerCitations(clauses);
 
+            // 2.1 所内知识库：把高相关片段一并作为参考（租户取自请求上下文）
+            List<Map<String, Object>> kbHits = searchKnowledge(task);
+
             // 3. 拼装 Prompt 并同步调用（带本会话历史，支持多轮追问）
-            ChatRequest request = buildRequest(task, clauses, refTag, sessionIdOf(context));
+            ChatRequest request = buildRequest(task, clauses, kbHits, refTag, sessionIdOf(context));
 
             ChatResponse response = deepSeekModel.doChat(request);
             String answer = response.aiMessage().text();
@@ -125,8 +136,11 @@ public class LegalConsultationSubAgent implements ISubAgent {
             // 2. 注册引用（在 SSE 线程内执行，sessionId 正确）
             String refTag = agentTools.registerCitations(clauses);
 
+            // 2.1 所内知识库：高相关片段作为参考（SSE 线程已恢复租户上下文）
+            List<Map<String, Object>> kbHits = searchKnowledge(task);
+
             // 3. 拼装 Prompt（带本会话历史，支持多轮追问）
-            ChatRequest request = buildRequest(task, clauses, refTag, sessionIdOf(context));
+            ChatRequest request = buildRequest(task, clauses, kbHits, refTag, sessionIdOf(context));
 
             // 4. 逐 token 透传（剥离 [ref:...] 标记，跨分片的未闭合 '[ref' 暂缓发送）
             StringBuilder full = new StringBuilder();
@@ -184,13 +198,15 @@ public class LegalConsultationSubAgent implements ISubAgent {
         }
     }
 
-    /** 拼装法务咨询请求：系统提示 + 检索到的法条 + 历史对话 + 用户问题 + 引用标记 */
-    private ChatRequest buildRequest(String task, List<RetrievedClause> clauses, String refTag, String sessionId) {
+    /** 拼装法务咨询请求：系统提示 + 检索到的法条 + 所内知识 + 历史对话 + 用户问题 + 引用标记 */
+    private ChatRequest buildRequest(String task, List<RetrievedClause> clauses,
+                                     List<Map<String, Object>> kbHits, String refTag, String sessionId) {
         String systemPrompt = """
                 你是一个专业的法务咨询助手。
                 请严格依据【检索到的法条】回答用户问题，禁止使用自身常识编造法条。
                 如果检索结果为空或与问题无关，请直接回答“未检索到相关法条，建议人工核查”。
                 回答中必须引用具体法律名称和条号，并原样保留 [ref:xxx] 标签。
+                若【律所内部知识】与本问题相关，应优先遵循律所内部制度与办案规范，并注明来源标题（如：根据《合同用印与归档管理办法》）。
                 """;
 
         StringBuilder userPrompt = new StringBuilder("【检索到的法条】\n");
@@ -201,6 +217,14 @@ public class LegalConsultationSubAgent implements ISubAgent {
                 userPrompt.append("- ").append(c.getLawName()).append(" ")
                         .append(c.getArticleNo() == null ? "" : c.getArticleNo())
                         .append("：").append(c.getContent()).append("\n");
+            }
+        }
+
+        if (kbHits != null && !kbHits.isEmpty()) {
+            userPrompt.append("\n【律所内部知识】\n");
+            for (Map<String, Object> item : kbHits) {
+                userPrompt.append("- 来源：").append(item.get("title"))
+                        .append("：").append(oneLine(String.valueOf(item.get("snippet")))).append("\n");
             }
         }
         // 历史对话：用于理解“那这种情形呢”之类的追问，避免每轮都从零开始
@@ -220,6 +244,26 @@ public class LegalConsultationSubAgent implements ISubAgent {
                 .build();
     }
 
+
+    /** 检索所内知识；知识库未配置或检索失败时返回空列表，不影响咨询主流程。 */
+    private List<Map<String, Object>> searchKnowledge(String task) {
+        if (knowledgeService == null || task == null || task.isBlank()) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> result = knowledgeService.search(task, KB_TOP_K, KB_MIN_SCORE);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> items = (List<Map<String, Object>>) result.get("list");
+            return items == null ? List.of() : items;
+        } catch (Exception e) {
+            log.warn("所内知识检索失败，忽略: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private static String oneLine(String text) {
+        return text == null ? "" : text.replaceAll("\\s+", " ").trim();
+    }
 
     /**
      * 本会话最近的问答历史，拼成“用户/助手”文本块；无会话或无历史返回空串。

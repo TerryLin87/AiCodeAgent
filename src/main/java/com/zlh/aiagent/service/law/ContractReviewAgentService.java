@@ -201,6 +201,14 @@ public class ContractReviewAgentService {
             """;
 
     /**
+     * 供异步审查任务复用同一条流水线；单飞锁与 trace 生命周期由调用方（ReviewTaskService）管理。
+     */
+    ReviewPipelineResult runReviewPipeline(String filePath, Long profileId, Long caseId,
+                                           String tenantId, Consumer<String> progressCallback) {
+        return executeReviewPipeline(filePath, profileId, caseId, tenantId, progressCallback);
+    }
+
+    /**
      * 同步合同审查接口。
      * 返回体 = 审查报告正文（不含 token 信息，token 已落库到 ContractInfo）。
      */
@@ -1344,17 +1352,17 @@ public class ContractReviewAgentService {
     /**
      * 流水线结果：一次性把文件名、正文、token、结构化风险四个信息带回来。
      */
-    private static class ReviewPipelineResult {
-        final String fileName;
-        final String content;
-        final int promptTokens;
-        final int completionTokens;
-        final List<RiskItem> risks;
-        final Long contractId;
-        final String profileName;
+    public static class ReviewPipelineResult {
+        public final String fileName;
+        public final String content;
+        public final int promptTokens;
+        public final int completionTokens;
+        public final List<RiskItem> risks;
+        public final Long contractId;
+        public final String profileName;
 
-        ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens,
-                             List<RiskItem> risks, Long contractId, String profileName) {
+        public ReviewPipelineResult(String fileName, String content, int promptTokens, int completionTokens,
+                                    List<RiskItem> risks, Long contractId, String profileName) {
             this.fileName = fileName;
             this.content = content;
             this.promptTokens = promptTokens;

@@ -2,9 +2,15 @@ package com.zlh.aiagent.service.law;
 
 import com.zlh.aiagent.utils.TraceHeaderInterceptor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
@@ -37,6 +43,38 @@ public class ContractDocumentClient {
             throw new RuntimeException("读取合同失败");
         }
         return text;
+    }
+
+    public String upload(byte[] bytes, String originalName) {
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return originalName;
+            }
+        });
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        ResponseEntity<Map> resp = restTemplate.postForEntity(
+                baseUrl + "/api/contract/upload", new HttpEntity<>(body, headers), Map.class);
+        Map<?, ?> result = resp.getBody();
+        if (result == null || !Boolean.TRUE.equals(result.get("success"))) {
+            throw new RuntimeException(result == null ? "上传返回为空" : String.valueOf(result.get("message")));
+        }
+        Object filePath = result.get("filePath");
+        if (filePath == null) {
+            throw new RuntimeException("上传返回缺少 filePath");
+        }
+        return filePath.toString();
+    }
+
+    public byte[] downloadBytes(String fileName) {
+        ResponseEntity<byte[]> resp = restTemplate.getForEntity(
+                baseUrl + "/api/contract/download?fileName={fileName}", byte[].class, fileName);
+        if (resp.getStatusCode().isError() || resp.getBody() == null) {
+            throw new RuntimeException("下载文件失败: " + fileName);
+        }
+        return resp.getBody();
     }
 
     public String exportWord(String fileName, String content) {

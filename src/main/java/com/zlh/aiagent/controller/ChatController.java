@@ -14,6 +14,7 @@ import com.zlh.aiagent.service.common.SessionManager;
 import com.zlh.aiagent.tools.AgentTools;
 import com.zlh.aiagent.utils.CancellationToken;
 import com.zlh.aiagent.utils.MdcContext;
+import com.zlh.aiagent.utils.UserContext;
 import com.zlh.aiagent.utils.LogSanitizer;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import io.github.resilience4j.ratelimiter.RateLimiter;
@@ -228,12 +229,19 @@ public class ChatController {
         }
 
         String finalSessionId1 = sessionId;
+        // SSE 子线程没有 JWT 的 ThreadLocal，先快照用户/租户上下文，子线程内恢复；
+        // 否则知识库工具与法务子 Agent 会落到 default 租户
+        Long ctxUserId = UserContext.getUserId();
+        String ctxUsername = UserContext.getUsername();
+        String ctxRole = UserContext.getRole();
+        String ctxTenant = UserContext.getTenantId();
         // 用 MdcContext.wrap 包装：在请求线程（此处）即快照 MDC，SSE 子线程执行时恢复，
         // 使 sse-chat-* 线程里打印的每一行日志都带上同一个 traceId；
         // 交给受管线程池执行，避免每次请求裸 new Thread
         try {
             sseExecutor.execute(MdcContext.wrap(() -> {
             try {
+                UserContext.set(ctxUserId, ctxUsername, ctxRole, ctxTenant);
                 agentLoopService.streamExecute(finalSessionId, message, new IAgentStreamCallback() {
                     private final ObjectMapper mapper = new ObjectMapper();
                     @Override
@@ -307,6 +315,7 @@ public class ChatController {
                 } catch (Exception ignore) {}
                 emitter.complete();
             } finally {
+                UserContext.clear();
                 // 单飞锁只保护“在途”阶段：结束后释放，允许用户主动重新发起
                 idempotencyService.release(idemKey);
             }

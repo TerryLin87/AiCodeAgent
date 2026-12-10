@@ -145,7 +145,10 @@ public class SubAgentRoutingService {
         if (domainConfig != null && "law".equals(domainConfig.getName())) {
             mcpStrongKeywords.addAll(Arrays.asList(
                     "类案检索", "相似案例", "判例", "裁判要旨",
-                    "对比合同", "合同对比", "批量审查", "上传合同"
+                    "对比合同", "合同对比", "批量审查", "上传合同",
+                    // 文书起草与所内知识检索依赖主链路的本地工具，不能进咨询子 Agent
+                    "起草", "律师函", "起诉状", "答辩状", "法律意见书",
+                    "知识库", "我们所", "所内", "内部制度", "内部规定"
             ));
         }
 
