@@ -26,11 +26,11 @@ server:
 
 # ===== DeepSeek API =====
 deepseek:
-  apikey: sk-0b066b5bb7fc4735b763fb717c6894d5
+  apikey: sk-0fcd580395624d6d9e9f29d393d146d8
 
 # ===== embedding配置 =====
 embedding:
-  key: sk-iltwzcljohcvlwrkkfwhkvmmdmrpzpredkhihhrqvswuakhi
+  key: pk-hcehqukjcpbivrgovbhvsbxsidlgemrcrbqwbklvjwnobzat
   baseurl: https://api.siliconflow.cn/v1
   modelname: BAAI/bge-m3
 
@@ -38,7 +38,7 @@ embedding:
 agent:
   milvus:
     uri: https://in03-1bf880a7f810c2b.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
-    token: 3f61dad95f8bf7a878fd592e57d7312e422a0b7fbd115db326198defe94c0430c0ab91572f30a5849ef57003da09e15834c51e3c
+    token: 6cf59b91d9902c55db7b48cbf83ce1eaa2c3321c163e60e2d09c856fb0329dfeb862696ed5c5500feb4d0a19c89dfec81e4307a2
     max-top-k: 1024
 
   # ===== Agent 公共配置 =====

@@ -1,6 +1,0 @@
-{"ts":"2026-12-09T18:08:57.961","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":1,"kind":"trace_start","scene":"agent-stream"}
-{"ts":"2026-12-09T18:08:58.419","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":2,"kind":"event","scene":"agent-stream","stage":"intent_hit","session":"session-memtest","handler":"legal-consultation"}
-{"ts":"2026-12-09T18:08:58.729","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":3,"kind":"span","scene":"agent-stream","stage":"检索·聚合","durationMs":308,"query":"那如果只签了三个月的试用期合同，还能主张吗？","topK":5,"sources":1,"candidates":30,"hits":5,"exactMode":false,"refs":"中华人民共和国劳动合同法 第十九条(0.516)|中华人民共和国劳动法 第二十一条(0.516)|中华人民共和国劳动法 第二十一条(0.516)|中华人民共和国劳动合同法 第十九条(0.516)|中华人民共和国劳动法 第二十一条(0.516)"}
-{"ts":"2026-12-09T18:08:59.023","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":4,"kind":"span","scene":"agent-stream","stage":"引用·登记","inCount":5,"registered":5,"cacheSize":37}
-{"ts":"2026-12-09T18:09:05.758","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":5,"kind":"event","scene":"agent-stream","stage":"引用·提取","session":"session-memtest","requested":3,"resolved":3,"refs":"中华人民共和国劳动合同法 第十九条|中华人民共和国劳动法 第二十一条|中华人民共和国劳动法 第二十一条"}
-{"ts":"2026-12-09T18:09:05.764","traceId":"cd6e79838c8e65c056948e189e16c2e5","seq":6,"kind":"trace_end","scene":"agent-stream","durationMs":7803,"session":"session-memtest","path":"stream","responseLen":368}

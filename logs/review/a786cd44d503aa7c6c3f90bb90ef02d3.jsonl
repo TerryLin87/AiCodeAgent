@@ -1,6 +1,0 @@
-{"ts":"2026-12-09T21:08:12.048","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":1,"kind":"trace_start","scene":"agent-chat"}
-{"ts":"2026-12-09T21:08:22.856","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":2,"kind":"event","scene":"agent-chat","stage":"intent_hit","session":"session-b6b2abc2","handler":"legal-consultation"}
-{"ts":"2026-12-09T21:08:33.308","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":3,"kind":"error","scene":"agent-chat","stage":"检索·源失败","source":"local","query":"劳动合同法第八十二条讲什么？","error":"RequestToMilvusFailedException: Failed to hybrid search Milvus"}
-{"ts":"2026-12-09T21:08:33.308","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":4,"kind":"span","scene":"agent-chat","stage":"检索·聚合","durationMs":10448,"query":"劳动合同法第八十二条讲什么？","topK":5,"sources":1,"candidates":0,"hits":0,"exactMode":true,"refs":""}
-{"ts":"2026-12-09T21:08:33.313","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":5,"kind":"span","scene":"agent-chat","stage":"引用·登记","inCount":0,"registered":0,"cacheSize":0}
-{"ts":"2026-12-09T21:08:57.604","traceId":"a786cd44d503aa7c6c3f90bb90ef02d3","seq":6,"kind":"trace_end","scene":"agent-chat","durationMs":45556,"session":"session-b6b2abc2","path":"sync"}
