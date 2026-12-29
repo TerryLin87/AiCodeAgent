@@ -1,4 +1,4 @@
-# AiAgentDemo — 领域无关的生产级 Agent 引擎
+# AiCodeAgent — 领域无关的生产级 Agent 引擎
 
 > 一个基于 Spring Boot + LangChain4j + DeepSeek + Milvus 的生产级智能 Agent 引擎。核心设计是 **「领域无关引擎 + 领域插件」**：引擎负责编排、推理、记忆、反思与治理，具体业务通过插件的 5 个抽象接口接入。切换领域只需更换插件包并修改一个配置项，引擎层无需改动一行代码。
 >
